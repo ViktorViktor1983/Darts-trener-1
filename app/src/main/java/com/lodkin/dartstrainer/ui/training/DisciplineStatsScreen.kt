@@ -667,7 +667,7 @@ private fun ChartBlock(title: String, points: List<Double>, yMin: Double, yMax: 
         Spacer(Modifier.height(6.dp))
 
         if (points.size < 2) {
-            Text("Недостаточно матчей для графика", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
+            Text("Недостаточно легов для графика", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
         } else {
             Box(modifier = Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.2f)).padding(8.dp)) {
                 LineChart(points, yMin, yMax, lineColor)

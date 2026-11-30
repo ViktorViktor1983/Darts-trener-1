@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -255,6 +256,11 @@ fun DartsTrainerApp() {
     var showExitTrainingDialog by remember { mutableStateOf(false) }
     var showBullDraw by remember { mutableStateOf(false) }
     var bullDrawExerciseId by remember { mutableStateOf<String?>(null) }
+    val trainingGamePrefs = remember { context.getSharedPreferences("training_game_format", Context.MODE_PRIVATE) }
+    var trainingLegsPerSet by remember { mutableStateOf(trainingGamePrefs.getInt("legs_per_set", 1).coerceIn(1, 10)) }
+    var trainingSetsPerMatch by remember { mutableStateOf(trainingGamePrefs.getInt("sets_per_match", 1).coerceIn(1, 10)) }
+    var showTrainingGameFormatDialog by remember { mutableStateOf(false) }
+    var pendingTrainingGameExerciseId by remember { mutableStateOf<String?>(null) }
     var examResultMessage by remember { mutableStateOf<String?>(null) }
 
     // ── СТЕЙТЫ НОРМАТИВОВ ──
@@ -375,7 +381,7 @@ fun DartsTrainerApp() {
                 Player501(name = playerName, isBot = false, botLevel = 0, teamIndex = 0),
                 Player501(name = botNameFor(botLevel), isBot = true, botLevel = botLevel, teamIndex = 1)
             )
-            game501 = Game501Logic.newGame(GameType.X501, OutMode.DOUBLE_OUT, players, 1, 1, false, startingTeamIndex, TRAINING_AUTO_OK_SECONDS, sessionStartTime, sessionForm)
+            game501 = Game501Logic.newGame(GameType.X501, OutMode.DOUBLE_OUT, players, trainingLegsPerSet, trainingSetsPerMatch, false, startingTeamIndex, TRAINING_AUTO_OK_SECONDS, sessionStartTime, sessionForm)
             game501ExistingId = 0L; isTraining501 = true; screen = "game501_game"
         } else if (exerciseId == "cricket") {
             val playerName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
@@ -384,7 +390,7 @@ fun DartsTrainerApp() {
                 CricketPlayer(name = playerName, isBot = false, botLevel = 0, teamIndex = 0),
                 CricketPlayer(name = botNameFor(botLevel), isBot = true, botLevel = botLevel, teamIndex = 1)
             )
-            cricketGame = CricketLogic.newGame(CricketType.AMERICAN, players, 1, 1, false, startingTeamIndex, TRAINING_AUTO_OK_SECONDS, sessionStartTime, sessionForm)
+            cricketGame = CricketLogic.newGame(CricketType.AMERICAN, players, trainingLegsPerSet, trainingSetsPerMatch, false, startingTeamIndex, TRAINING_AUTO_OK_SECONDS, sessionStartTime, sessionForm)
             cricketExistingId = 0L; isTrainingCricket = true; screen = "cricket_game"
         }
     }
@@ -475,7 +481,10 @@ fun DartsTrainerApp() {
     fun launchExercise(id: String) {
         exerciseStartMillis = System.currentTimeMillis()
         when (id) {
-            "game501", "cricket" -> { bullDrawExerciseId = id; showBullDraw = true }
+            "game501", "cricket" -> {
+                pendingTrainingGameExerciseId = id
+                showTrainingGameFormatDialog = true
+            }
             else -> screen = "training_exercise"
         }
     }
@@ -776,6 +785,10 @@ fun DartsTrainerApp() {
                     pendingNextStep = null
                     restNextTitle = null
                     step?.invoke()
+                }
+                showTrainingGameFormatDialog -> {
+                    showTrainingGameFormatDialog = false
+                    pendingTrainingGameExerciseId = null
                 }
                 showBullDraw -> {
                     showBullDraw = false
@@ -1286,6 +1299,67 @@ fun DartsTrainerApp() {
             }
         }, onNormativesResumeRestart = { NormativesStateStorage.clear(context); showResumeNormativesDialog = false; pendingNormativesResume = null }
     )
+
+    if (showTrainingGameFormatDialog && pendingTrainingGameExerciseId != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showTrainingGameFormatDialog = false
+                pendingTrainingGameExerciseId = null
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    trainingGamePrefs.edit()
+                        .putInt("legs_per_set", trainingLegsPerSet)
+                        .putInt("sets_per_match", trainingSetsPerMatch)
+                        .apply()
+                    bullDrawExerciseId = pendingTrainingGameExerciseId
+                    pendingTrainingGameExerciseId = null
+                    showTrainingGameFormatDialog = false
+                    showBullDraw = true
+                }) { Text("ДАЛЕЕ", color = Accent, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showTrainingGameFormatDialog = false
+                    pendingTrainingGameExerciseId = null
+                }) { Text("Отмена", color = Color.White.copy(alpha = 0.65f)) }
+            },
+            title = {
+                Text(
+                    if (pendingTrainingGameExerciseId == "game501") "Формат игры 501" else "Формат игры в крикет",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column {
+                    TrainingFormatCounter("Легов в сете", trainingLegsPerSet) {
+                        trainingLegsPerSet = it
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    TrainingFormatCounter("Сетов до победы", trainingSetsPerMatch) {
+                        trainingSetsPerMatch = it
+                    }
+                }
+            },
+            containerColor = DarkBg
+        )
+    }
+}
+
+@Composable
+private fun TrainingFormatCounter(label: String, value: Int, onValueChange: (Int) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, color = Color.White, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        TextButton(onClick = { if (value > 1) onValueChange(value - 1) }) {
+            Text("−", color = if (value > 1) Accent else Accent.copy(alpha = 0.35f), fontSize = 20.sp)
+        }
+        Text(value.toString(), color = GoldAccent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        TextButton(onClick = { if (value < 10) onValueChange(value + 1) }) {
+            Text("+", color = if (value < 10) Accent else Accent.copy(alpha = 0.35f), fontSize = 20.sp)
+        }
+    }
 }
 
 // ─────────────────────────────────────────────

@@ -38,7 +38,9 @@ object CricketLogic {
         return player.copy(
             turnMarks = 0, turnMisses = 0, turnTriples = 0,
             matchPerfectRounds = player.matchPerfectRounds + perfect,
-            matchStrongRounds = player.matchStrongRounds + strong
+            matchStrongRounds = player.matchStrongRounds + strong,
+            legPerfectRounds = player.legPerfectRounds + perfect,
+            legStrongRounds = player.legStrongRounds + strong
         )
     }
 
@@ -48,7 +50,7 @@ object CricketLogic {
             hits = CricketSector.ALL.associateWith { 0 }.toMutableMap(),
             scores = CricketSector.ALL.associateWith { 0 }.toMutableMap(),
             totalScore = 0, dartsThrown = 0, legMarks = 0,
-            legMisses = 0, legTriples = 0,
+            legMisses = 0, legTriples = 0, legPerfectRounds = 0, legStrongRounds = 0,
             turnMarks = 0, turnMisses = 0, turnTriples = 0
         )
     }
@@ -204,7 +206,8 @@ object CricketLogic {
                 LegPlayerSnapshot(
                     name = p.name, teamIndex = p.teamIndex, isBot = p.isBot,
                     legMarks = p.legMarks, darts = p.dartsThrown,
-                    misses = p.legMisses, triples = p.legTriples, score = p.totalScore
+                    misses = p.legMisses, triples = p.legTriples, score = p.totalScore,
+                    perfectRounds = p.legPerfectRounds, strongRounds = p.legStrongRounds
                 )
             }
         )

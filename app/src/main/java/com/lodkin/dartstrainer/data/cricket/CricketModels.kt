@@ -36,7 +36,9 @@ data class LegPlayerSnapshot(
     val darts: Int,          // дротиков за лег
     val misses: Int,         // промахов за лег
     val triples: Int,        // утроений за лег
-    val score: Int           // очков за лег
+    val score: Int,          // очков за лег
+    val perfectRounds: Int = 0,
+    val strongRounds: Int = 0
 )
 
 // ─────────────────────────────────────────────
@@ -74,6 +76,8 @@ data class CricketPlayer(
     // ── Статистика текущего лега ──
     var legMisses: Int = 0,
     var legTriples: Int = 0,
+    var legPerfectRounds: Int = 0,
+    var legStrongRounds: Int = 0,
 
     val hits: MutableMap<CricketSector, Int> = CricketSector.ALL.associateWith { 0 }.toMutableMap(),
     val scores: MutableMap<CricketSector, Int> = CricketSector.ALL.associateWith { 0 }.toMutableMap(),

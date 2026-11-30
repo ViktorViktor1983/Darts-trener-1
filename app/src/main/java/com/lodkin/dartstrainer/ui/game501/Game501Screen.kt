@@ -940,7 +940,7 @@ fun Game501Screen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(start = 8.dp, end = 8.dp, bottom = 66.dp)
+                    .padding(start = 8.dp, end = 8.dp, bottom = 96.dp)
             ) {
                 CheckoutHintOverlay(localPlayer?.score ?: 0, localCheckoutPaths)
             }

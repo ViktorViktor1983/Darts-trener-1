@@ -252,7 +252,7 @@ private fun TrainingCard(
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "$count501Matches ${plural501Matches(count501Matches)}",
+                    "$count501Matches ${plural501Legs(count501Matches)}",
                     color = Color.White.copy(alpha = 0.4f),
                     fontSize = 10.sp
                 )
@@ -289,14 +289,14 @@ private fun TrainingCard(
     }
 }
 
-private fun plural501Matches(n: Int): String {
+private fun plural501Legs(n: Int): String {
     val mod10 = n % 10
     val mod100 = n % 100
     return when {
-        mod100 in 11..19 -> "партий"
-        mod10 == 1 -> "партия"
-        mod10 in 2..4 -> "партии"
-        else -> "партий"
+        mod100 in 11..19 -> "легов"
+        mod10 == 1 -> "лег"
+        mod10 in 2..4 -> "лега"
+        else -> "легов"
     }
 }
 

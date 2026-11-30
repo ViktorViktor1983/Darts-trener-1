@@ -35,6 +35,17 @@ import java.util.Locale
 /**
  * Экран «Мой прогресс».
  */
+private fun pluralLegsLabel(count: Int): String {
+    val lastTwo = count % 100
+    val last = count % 10
+    return when {
+        lastTwo in 11..14 -> "легов"
+        last == 1 -> "лег"
+        last in 2..4 -> "лега"
+        else -> "легов"
+    }
+}
+
 @Composable
 fun TrainingProgressScreen(
     repository: TrainingRepository,
@@ -197,7 +208,7 @@ fun TrainingProgressScreen(
             ParamRow(
                 label = "501 — PPR",
                 value = a.avg501Ppr?.let {
-                    String.format(Locale.US, "%.1f · %d партий", it, a.count501Matches)
+                    String.format(Locale.US, "%.1f · %d %s", it, a.count501Matches, pluralLegsLabel(a.count501Matches))
                 } ?: "нет данных",
                 level = a.level501,
                 isWeak = false
@@ -206,7 +217,7 @@ fun TrainingProgressScreen(
             ParamRow(
                 label = "Крикет — MPR",
                 value = a.avgCricketMpr?.let {
-                    String.format(Locale.US, "%.1f · %d партий", it, a.countCricketMatches)
+                    String.format(Locale.US, "%.1f · %d %s", it, a.countCricketMatches, pluralLegsLabel(a.countCricketMatches))
                 } ?: "нет данных",
                 level = a.levelCricket,
                 isWeak = false

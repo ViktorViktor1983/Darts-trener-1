@@ -135,42 +135,62 @@ fun GameRoutes(
                             val localPlayerIndex = if (isOnlineGame) onlinePlayerIndex else 0
                             val playerWon = f.winnerIndex == localPlayerIndex
                             val player = f.players.getOrNull(localPlayerIndex)
-                            val mpr = player?.let { p ->
-                                if (p.matchDartsThrown > 0) {
-                                    val marks = p.matchHits.values.sum().toFloat()
-                                    marks / (p.matchDartsThrown / 3f)
-                                } else 0f
-                            } ?: 0f
-                            val mprStr = String.format(Locale.US, "%.1f", mpr)
                             val dur = if (exerciseStartMillis > 0L) ((System.currentTimeMillis() - exerciseStartMillis) / 1000L).toInt() else 0
                             val botPlayer = f.players.getOrNull(1)
                             if (botPlayer?.isBot == true) {
                                 TrainingBotLevelStorage.updateLevelCricket(context, botPlayer.botLevel, playerWon)
                             }
-                            
-                            val c9r = player?.matchPerfectRounds ?: 0
-                            val c6r = player?.matchStrongRounds ?: 0
-                            val miss = player?.matchMissesThrown ?: 0
-                            val tripl = player?.matchTriplesHit ?: 0
-                            val bulla = player?.matchBullAttempts ?: 0
-                            val bullh = player?.matchBullHits ?: 0
-
-                            val details = "won=$playerWon;mpr=$mprStr" +
-                                    ";c9r=$c9r;c6r=$c6r;miss=$miss;tripl=$tripl;bulla=$bulla;bullh=$bullh"
 
                             scope.launch {
-                                trainingRepository.insertExerciseResult(
-                                    ExerciseResult(
-                                        sessionId = trainingSessionId,
-                                        blockType = BlockType.CRICKET,
-                                        exerciseId = "cricket",
-                                        score = mpr.toInt(),
-                                        dartsThrown = player?.matchDartsThrown ?: 0,
-                                        timestamp = System.currentTimeMillis(),
-                                        durationSeconds = dur,
-                                        detailsJson = details
+                                if (isOnlineGame) {
+                                    val mpr = if ((player?.matchDartsThrown ?: 0) > 0) {
+                                        (player?.matchHits?.values?.sum() ?: 0).toFloat() / ((player?.matchDartsThrown ?: 0) / 3f)
+                                    } else 0f
+                                    val details = "won=$playerWon;mpr=${String.format(Locale.US, "%.1f", mpr)}" +
+                                            ";c9r=${player?.matchPerfectRounds ?: 0};c6r=${player?.matchStrongRounds ?: 0}" +
+                                            ";miss=${player?.matchMissesThrown ?: 0};tripl=${player?.matchTriplesHit ?: 0}" +
+                                            ";bulla=${player?.matchBullAttempts ?: 0};bullh=${player?.matchBullHits ?: 0}"
+                                    trainingRepository.insertExerciseResult(
+                                        ExerciseResult(
+                                            sessionId = trainingSessionId,
+                                            blockType = BlockType.CRICKET,
+                                            exerciseId = "cricket",
+                                            score = mpr.toInt(),
+                                            dartsThrown = player?.matchDartsThrown ?: 0,
+                                            timestamp = System.currentTimeMillis(),
+                                            durationSeconds = dur,
+                                            detailsJson = details
+                                        )
                                     )
-                                )
+                                } else {
+                                    val legs = f.legHistory
+                                    val legDuration = if (legs.isEmpty()) 0 else dur / legs.size
+                                    legs.forEach { leg ->
+                                        val legPlayer = leg.players.firstOrNull {
+                                            player != null && it.teamIndex == player.teamIndex && it.name == player.name
+                                        } ?: return@forEach
+                                        val legMpr = if (legPlayer.darts > 0) {
+                                            legPlayer.legMarks.toFloat() / (legPlayer.darts / 3f)
+                                        } else 0f
+                                        val wonLeg = leg.winningTeam == legPlayer.teamIndex
+                                        val details = "won=$wonLeg;mpr=${String.format(Locale.US, "%.1f", legMpr)}" +
+                                                ";c9r=${legPlayer.perfectRounds};c6r=${legPlayer.strongRounds}" +
+                                                ";miss=${legPlayer.misses};tripl=${legPlayer.triples};bulla=0;bullh=0;legs=1"
+
+                                        trainingRepository.insertExerciseResult(
+                                            ExerciseResult(
+                                                sessionId = trainingSessionId,
+                                                blockType = BlockType.CRICKET,
+                                                exerciseId = "cricket",
+                                                score = legMpr.toInt(),
+                                                dartsThrown = legPlayer.darts,
+                                                timestamp = System.currentTimeMillis(),
+                                                durationSeconds = legDuration,
+                                                detailsJson = details
+                                            )
+                                        )
+                                    }
+                                }
                             }
                             onTrainingGameFinished(playerWon, false)
                         } else {
@@ -249,43 +269,70 @@ fun GameRoutes(
                             val localPlayerIndex = if (isOnlineGame) onlinePlayerIndex else 0
                             val playerWon = f.winnerIndex == localPlayerIndex
                             val player = f.players.getOrNull(localPlayerIndex)
-                            val ppr = player?.let { p -> Game501Logic.matchPpr(p) } ?: 0.0
-                            val dbl = player?.let { p -> Game501Logic.doublesAccuracy(p) } ?: 0.0
-                            val pprStr = String.format(Locale.US, "%.1f", ppr)
-                            val dblStr = dbl.toInt().toString()
                             val closeValues = player?.listOfCloseValues ?: emptyList()
                             val dur = if (exerciseStartMillis > 0L) ((System.currentTimeMillis() - exerciseStartMillis) / 1000L).toInt() else 0
                             val botPlayer = f.players.getOrNull(1)
                             if (botPlayer?.isBot == true) {
                                 TrainingBotLevelStorage.updateLevel501(context, botPlayer.botLevel, playerWon)
                             }
-                            
-                            val c180 = player?.matchCount180 ?: 0
-                            val c170 = player?.matchCount170plus ?: 0
-                            val c130 = player?.matchCount130plus ?: 0
-                            val c90 = player?.matchCount90plus ?: 0
-                            val c57p = player?.matchCount57plus ?: 0
-                            val c57m = player?.matchCount57minus ?: 0
-                            val first9 = player?.listOfFirst9Ppr?.average() ?: 0.0
-                            val legsPlayed = f.legHistory.size
-
-                            val details = "won=$playerWon;ppr=$pprStr;dbl=$dblStr" +
-                                    ";c180=$c180;c170=$c170;c130=$c130;c90=$c90;c57p=$c57p;c57m=$c57m" +
-                                    ";first9=${String.format(Locale.US, "%.2f", first9)};legs=$legsPlayed"
 
                             scope.launch {
-                                trainingRepository.insertExerciseResult(
-                                    ExerciseResult(
-                                        sessionId = trainingSessionId,
-                                        blockType = BlockType.GAME_501,
-                                        exerciseId = "game501",
-                                        score = ppr.toInt(),
-                                        dartsThrown = player?.matchDarts ?: 0,
-                                        timestamp = System.currentTimeMillis(),
-                                        durationSeconds = dur,
-                                        detailsJson = details
+                                if (isOnlineGame) {
+                                    val ppr = player?.let { Game501Logic.matchPpr(it) } ?: 0.0
+                                    val dbl = player?.let { Game501Logic.doublesAccuracy(it) } ?: 0.0
+                                    val details = "won=$playerWon;ppr=${String.format(Locale.US, "%.1f", ppr)};dbl=${dbl.toInt()}" +
+                                            ";c180=${player?.matchCount180 ?: 0};c170=${player?.matchCount170plus ?: 0}" +
+                                            ";c130=${player?.matchCount130plus ?: 0};c90=${player?.matchCount90plus ?: 0}" +
+                                            ";c57p=${player?.matchCount57plus ?: 0};c57m=${player?.matchCount57minus ?: 0}" +
+                                            ";first9=${String.format(Locale.US, "%.2f", player?.listOfFirst9Ppr?.average() ?: 0.0)}" +
+                                            ";legs=${f.legHistory.size}"
+                                    trainingRepository.insertExerciseResult(
+                                        ExerciseResult(
+                                            sessionId = trainingSessionId,
+                                            blockType = BlockType.GAME_501,
+                                            exerciseId = "game501",
+                                            score = ppr.toInt(),
+                                            dartsThrown = player?.matchDarts ?: 0,
+                                            timestamp = System.currentTimeMillis(),
+                                            durationSeconds = dur,
+                                            detailsJson = details
+                                        )
                                     )
-                                )
+                                } else {
+                                    val legs = f.legHistory
+                                    val legDuration = if (legs.isEmpty()) 0 else dur / legs.size
+                                    legs.forEachIndexed { legIndex, leg ->
+                                        val legPlayer = leg.players.firstOrNull {
+                                            player != null && it.teamIndex == player.teamIndex && it.name == player.name
+                                        } ?: return@forEachIndexed
+                                        val ppr = if (legPlayer.darts >= 3) {
+                                            legPlayer.scoreGained.toDouble() / (legPlayer.darts / 3.0)
+                                        } else 0.0
+                                        val doublesPercent = if (legPlayer.doublesAttempted > 0) {
+                                            (legPlayer.doublesHit.toDouble() / legPlayer.doublesAttempted * 100.0).toInt()
+                                        } else 0
+                                        val first9 = player?.listOfFirst9Ppr?.getOrNull(legIndex) ?: 0.0
+                                        val wonLeg = leg.winningTeam == legPlayer.teamIndex
+                                        val details = "won=$wonLeg;ppr=${String.format(Locale.US, "%.1f", ppr)};dbl=$doublesPercent" +
+                                                ";c180=${legPlayer.count180};c170=${legPlayer.count170plus}" +
+                                                ";c130=${legPlayer.count130plus};c90=${legPlayer.count90plus}" +
+                                                ";c57p=${legPlayer.count57plus};c57m=${legPlayer.count57minus}" +
+                                                ";first9=${String.format(Locale.US, "%.2f", first9)};legs=1"
+
+                                        trainingRepository.insertExerciseResult(
+                                            ExerciseResult(
+                                                sessionId = trainingSessionId,
+                                                blockType = BlockType.GAME_501,
+                                                exerciseId = "game501",
+                                                score = ppr.toInt(),
+                                                dartsThrown = legPlayer.darts,
+                                                timestamp = System.currentTimeMillis(),
+                                                durationSeconds = legDuration,
+                                                detailsJson = details
+                                            )
+                                        )
+                                    }
+                                }
                                 closeValues.forEach { value ->
                                     trainingRepository.recordCheckout(value)
                                 }

@@ -148,6 +148,8 @@ object CricketSerializer {
 
         o.put("legMisses", p.legMisses)
         o.put("legTriples", p.legTriples)
+        o.put("legPerfectRounds", p.legPerfectRounds)
+        o.put("legStrongRounds", p.legStrongRounds)
 
         o.put("hits", sectorIntMapToJson(p.hits))
         o.put("scores", sectorIntMapToJson(p.scores))
@@ -188,6 +190,8 @@ object CricketSerializer {
 
         p.legMisses = o.optInt("legMisses", 0)
         p.legTriples = o.optInt("legTriples", 0)
+        p.legPerfectRounds = o.optInt("legPerfectRounds", 0)
+        p.legStrongRounds = o.optInt("legStrongRounds", 0)
 
         p.hits.clear()
         p.hits.putAll(sectorIntMapFromJson(o.optJSONObject("hits")))
@@ -255,6 +259,8 @@ object CricketSerializer {
         o.put("misses", p.misses)
         o.put("triples", p.triples)
         o.put("score", p.score)
+        o.put("perfectRounds", p.perfectRounds)
+        o.put("strongRounds", p.strongRounds)
         return o
     }
 
@@ -267,7 +273,9 @@ object CricketSerializer {
             darts = o.getInt("darts"),
             misses = o.getInt("misses"),
             triples = o.getInt("triples"),
-            score = o.getInt("score")
+            score = o.getInt("score"),
+            perfectRounds = o.optInt("perfectRounds", 0),
+            strongRounds = o.optInt("strongRounds", 0)
         )
     }
 
