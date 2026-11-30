@@ -46,6 +46,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.UUID
 import kotlin.random.Random
 
 private val PaleYellow = Color(0xFFFFE082)
@@ -53,6 +54,7 @@ private val PaleYellowText = Color(0xFF3E2723)
 
 private const val RECORD_KEY_LEG = "game501_leg"
 private const val RECORD_KEY_MATCH = "game501_match"
+private const val UNDO_MESSAGE_PREFIX = "__DARTS_UNDO__"
 
 private data class PendingLegRecord(
     val isFirst: Boolean,
@@ -116,6 +118,12 @@ fun Game501Screen(
     var unreadChatCount by remember { mutableStateOf(0) }
     val chatMessages = remember { mutableStateListOf<ChatMessage>() }
     var lastSeenMessageCount by remember { mutableStateOf(0) }
+    var pendingUndoRequestId by remember { mutableStateOf<String?>(null) }
+    var pendingUndoFingerprint by remember { mutableStateOf<String?>(null) }
+    var incomingUndoRequestId by remember { mutableStateOf<String?>(null) }
+    var incomingUndoFingerprint by remember { mutableStateOf<String?>(null) }
+    var incomingUndoTargetFingerprint by remember { mutableStateOf<String?>(null) }
+    var awaitingUndoSyncFingerprint by remember { mutableStateOf<String?>(null) }
 
     var pendingLegRecord by remember { mutableStateOf<PendingLegRecord?>(null) }
     var pendingMatchRecord by remember { mutableStateOf<PendingMatchRecord?>(null) }
@@ -136,23 +144,47 @@ fun Game501Screen(
         .getBoolean("show_checkout_hints", false)
     val localPlayer = game.players.getOrNull(onlinePlayerIndex)
     val localCheckoutPaths = localPlayer?.let { CheckoutTable.pathsFor(it.score) }
+    val undoPending = pendingUndoRequestId != null || incomingUndoRequestId != null || awaitingUndoSyncFingerprint != null
 
     val isMyTurn = !isOnlineGame || (game.currentPlayerIndex == onlinePlayerIndex)
-    val canInteract = !game.isFinished && game.currentPlayer?.isBot != true && isMyTurn && !isSendingMove && !hasConnectionError
+    val canInteract = !game.isFinished && game.currentPlayer?.isBot != true && isMyTurn && !isSendingMove && !hasConnectionError && !undoPending
 
     val history = remember { mutableStateListOf<Game501>() }
 
     fun saveHistory() { history.add(game); if (history.size > 300) history.removeAt(0) }
-    fun undo() { 
-        if (history.isNotEmpty() && !isSendingMove && !hasConnectionError) { 
-            game = history.removeAt(history.lastIndex) 
-        } 
+
+    fun undoFingerprint(state: Game501): String = buildString {
+        append(state.currentPlayerIndex).append(':')
+        append(state.currentSetNumber).append(':')
+        append(state.currentLegNumber).append(':')
+        append(state.legHistory.size)
+        state.players.forEach { player ->
+            append(';').append(player.score)
+                .append(',').append(player.matchScoreGained)
+                .append(',').append(player.matchDarts)
+                .append(',').append(player.matchDoublesHit)
+                .append(',').append(player.matchDoublesAttempted)
+        }
+    }
+
+    fun hasUndoableOnlineTurn(): Boolean {
+        val beforeTurn = history.lastOrNull() ?: return false
+        return isOnlineGame && !game.isFinished && !game.isBullPhase &&
+            game.currentPlayerIndex != onlinePlayerIndex &&
+            beforeTurn.currentPlayerIndex == onlinePlayerIndex &&
+            beforeTurn.currentSetNumber == game.currentSetNumber &&
+            beforeTurn.currentLegNumber == game.currentLegNumber &&
+            beforeTurn.legHistory.size == game.legHistory.size
     }
 
     val dialogOpen = showLegWonDialog || showSetWonDialog || showWinDialog ||
         showLegQuestionDialog || showDoublesQuestionDialog || showDoublesOnlyDialog
     
-    val canUndo = history.isNotEmpty() && !dialogOpen && !isSendingMove && !hasConnectionError
+    val canUndo = if (isOnlineGame) {
+        hasUndoableOnlineTurn() && !dialogOpen && !undoPending && pendingMoveToSync == null && !isSendingMove && !hasConnectionError
+    } else {
+        history.isNotEmpty() && !dialogOpen && !isSendingMove && !hasConnectionError
+    }
 
     LaunchedEffect(isOnlineGame) {
         if (isOnlineGame) {
@@ -178,6 +210,78 @@ fun Game501Screen(
                 hasConnectionError = false
                 connectionErrorMessage = ""
                 forceSyncTrigger++ 
+            }
+        }
+    }
+
+    fun applyAcceptedUndo(expectedFingerprint: String): Boolean {
+        if (!hasUndoableOnlineTurn() || undoFingerprint(game) != expectedFingerprint) return false
+        val previousState = history.removeAt(history.lastIndex)
+        game = previousState
+        inputText = ""
+        lastScoreA = null
+        lastScoreB = null
+        lastSeenLegHistorySize = game.legHistory.size
+        lastSeenSetNumber = game.currentSetNumber
+        pendingUndoRequestId = null
+        pendingUndoFingerprint = null
+        prepareAndSendMove()
+        return true
+    }
+
+    fun sendUndoResponse(requestId: String, fingerprint: String, targetFingerprint: String, accepted: Boolean) {
+        if (onlineMatchId == null) return
+        scope.launch {
+            val decision = if (accepted) "ACCEPT" else "REJECT"
+            val text = "$UNDO_MESSAGE_PREFIX|RESPONSE|$requestId|$decision|$fingerprint"
+            val error = OnlineNetworkManager.sendChatMessage(onlineMatchId, myName, text)
+            if (error != null) {
+                addChatSystemMessage("Не удалось отправить ответ на отмену: $error")
+            } else {
+                if (accepted) awaitingUndoSyncFingerprint = targetFingerprint
+                incomingUndoRequestId = null
+                incomingUndoFingerprint = null
+                incomingUndoTargetFingerprint = null
+            }
+        }
+    }
+
+    fun cancelUndoRequest() {
+        val requestId = pendingUndoRequestId ?: return
+        val fingerprint = pendingUndoFingerprint ?: return
+        if (onlineMatchId == null) return
+        scope.launch {
+            val text = "$UNDO_MESSAGE_PREFIX|RESPONSE|$requestId|CANCEL|$fingerprint"
+            val error = OnlineNetworkManager.sendChatMessage(onlineMatchId, myName, text)
+            if (error != null) {
+                addChatSystemMessage("Не удалось отменить запрос: $error")
+            } else {
+                pendingUndoRequestId = null
+                pendingUndoFingerprint = null
+            }
+        }
+    }
+
+    fun undo() {
+        if (!isOnlineGame) {
+            if (history.isNotEmpty() && !isSendingMove && !hasConnectionError) {
+                game = history.removeAt(history.lastIndex)
+            }
+            return
+        }
+        if (!canUndo || onlineMatchId == null) return
+        val requestId = UUID.randomUUID().toString()
+        val fingerprint = undoFingerprint(game)
+        val targetFingerprint = history.lastOrNull()?.let { undoFingerprint(it) } ?: return
+        pendingUndoRequestId = requestId
+        pendingUndoFingerprint = fingerprint
+        scope.launch {
+            val text = "$UNDO_MESSAGE_PREFIX|REQUEST|$requestId|$onlinePlayerIndex|$fingerprint|$targetFingerprint"
+            val error = OnlineNetworkManager.sendChatMessage(onlineMatchId, myName, text)
+            if (error != null && pendingUndoRequestId == requestId) {
+                pendingUndoRequestId = null
+                pendingUndoFingerprint = null
+                addChatSystemMessage("Не удалось отправить запрос отмены: $error")
             }
         }
     }
@@ -245,15 +349,30 @@ fun Game501Screen(
                                          (remoteSets == localSets && remoteLegs == localLegs && remoteDarts < localDarts)
 
                     val isRemoteMyTurn = remoteGame.currentPlayerIndex == onlinePlayerIndex
+                    val isAcceptedUndoState = awaitingUndoSyncFingerprint != null &&
+                        undoFingerprint(remoteGame) == awaitingUndoSyncFingerprint
 
                     if (remoteJson != localJson) {
-                        if (isRemoteMyTurn || remoteGame.isFinished) {
+                        if (isAcceptedUndoState) {
+                            awaitingUndoSyncFingerprint = null
+                            lastScoreA = null
+                            lastScoreB = null
+                            inputText = ""
+                            game = remoteGame
+                            lastSyncedJson = remoteJson
+                        } else if (isRemoteMyTurn || remoteGame.isFinished) {
                             // ИСПРАВЛЕНО: не перезаписываем, если сервер прислал устаревшее состояние (race condition)
                             if (!isRemoteBehind) {
                                 val remoteP1Score = remoteGame.players[0].matchScoreGained
                                 val remoteP2Score = remoteGame.players[1].matchScoreGained
                                 val localP1Score = game.players[0].matchScoreGained
                                 val localP2Score = game.players[1].matchScoreGained
+
+                                if (remoteP1Score < localP1Score || remoteP2Score < localP2Score) {
+                                    lastScoreA = null
+                                    lastScoreB = null
+                                    inputText = ""
+                                }
                                 
                                 if (remoteP1Score > localP1Score) lastScoreA = remoteP1Score - localP1Score
                                 if (remoteP2Score > localP2Score) lastScoreB = remoteP2Score - localP2Score
@@ -263,6 +382,14 @@ fun Game501Screen(
                             }
                         } else {
                             if (!isRemoteBehind) {
+                                val scoreWentBack = remoteGame.players.indices.any { index ->
+                                    remoteGame.players[index].matchScoreGained < (game.players.getOrNull(index)?.matchScoreGained ?: 0)
+                                }
+                                if (scoreWentBack) {
+                                    lastScoreA = null
+                                    lastScoreB = null
+                                    inputText = ""
+                                }
                                 game = remoteGame
                                 lastSyncedJson = remoteJson
                             }
@@ -281,7 +408,79 @@ fun Game501Screen(
             if (remoteMsgs.size > lastSeenMessageCount) {
                 val newMsgs = remoteMsgs.drop(lastSeenMessageCount)
                 for (msg in newMsgs) {
+                    if (msg.fromUser == myName && msg.text.startsWith("$UNDO_MESSAGE_PREFIX|")) continue
                     if (msg.fromUser != myName) {
+                        if (msg.text.startsWith("$UNDO_MESSAGE_PREFIX|")) {
+                            val parts = msg.text.split('|')
+                            when (parts.getOrNull(1)) {
+                                "REQUEST" -> {
+                                    val requestId = parts.getOrNull(2)
+                                    val requesterIndex = parts.getOrNull(3)?.toIntOrNull()
+                                    val fingerprint = parts.getOrNull(4)
+                                    val targetFingerprint = parts.getOrNull(5)
+                                    val requester = requesterIndex?.let { game.players.getOrNull(it) }
+                                    if (requestId != null && requesterIndex != null && fingerprint != null && targetFingerprint != null &&
+                                        requesterIndex != onlinePlayerIndex &&
+                                        requester?.name == msg.fromUser &&
+                                        !game.isFinished && !game.isBullPhase &&
+                                        game.currentPlayerIndex == onlinePlayerIndex &&
+                                        undoFingerprint(game) == fingerprint
+                                    ) {
+                                        incomingUndoRequestId = requestId
+                                        incomingUndoFingerprint = fingerprint
+                                        incomingUndoTargetFingerprint = targetFingerprint
+                                    } else {
+                                        if (requestId != null && fingerprint != null) {
+                                            scope.launch {
+                                                OnlineNetworkManager.sendChatMessage(
+                                                    onlineMatchId,
+                                                    myName,
+                                                    "$UNDO_MESSAGE_PREFIX|RESPONSE|$requestId|REJECT|$fingerprint"
+                                                )
+                                            }
+                                        }
+                                        addChatSystemMessage("Запрос отмены устарел или состояние ходов не совпало")
+                                    }
+                            }
+                                "RESPONSE" -> {
+                                    val requestId = parts.getOrNull(2)
+                                    val decision = parts.getOrNull(3)
+                                    val fingerprint = parts.getOrNull(4)
+                                    if (requestId == incomingUndoRequestId &&
+                                        fingerprint == incomingUndoFingerprint && decision == "CANCEL"
+                                    ) {
+                                        incomingUndoRequestId = null
+                                        incomingUndoFingerprint = null
+                                    }
+                                    if (requestId != null && fingerprint != null && requestId == pendingUndoRequestId &&
+                                        fingerprint == pendingUndoFingerprint
+                                    ) {
+                                        when (decision) {
+                                            "ACCEPT" -> {
+                                                if (!applyAcceptedUndo(fingerprint)) {
+                                                    pendingUndoRequestId = null
+                                                    pendingUndoFingerprint = null
+                                                    addChatSystemMessage("Не удалось отменить: последний ход уже изменился")
+                                                }
+                                            }
+                                            "REJECT" -> {
+                                                pendingUndoRequestId = null
+                                                pendingUndoFingerprint = null
+                                                addChatSystemMessage("Соперник отклонил отмену хода")
+                                            }
+                                            "CANCEL" -> {
+                                                if (incomingUndoRequestId == requestId) {
+                                                    incomingUndoRequestId = null
+                                                    incomingUndoFingerprint = null
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            lastSeenMessageCount = remoteMsgs.size
+                            continue
+                        }
                         chatMessages.add(ChatMessage(msg.id, msg.fromUser, msg.text, isMyMessage = false))
                         if (!isChatExpanded) unreadChatCount++
                     }
@@ -964,6 +1163,49 @@ fun Game501Screen(
             },
             title = { Text("Прервать игру?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = { Text("Партия автоматически сохраняется. Ты можешь вернуться к ней позже из статистики — она будет отмечена красным.\n\nЛибо удалить её навсегда.", color = Color.White, fontSize = 14.sp) }
+        )
+    }
+
+    if (pendingUndoRequestId != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {
+                TextButton(onClick = { cancelUndoRequest() }) {
+                    Text("Отменить запрос", color = ErrorColor)
+                }
+            },
+            title = { Text("Запрос отправлен", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("Ожидаем согласия соперника. Ввод очков временно заблокирован.", color = Color.White.copy(alpha = 0.75f)) }
+        )
+    }
+
+    if (awaitingUndoSyncFingerprint != null) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            title = { Text("Отмена подтверждена", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("Синхронизируем возврат последнего хода. Подожди немного.", color = Color.White.copy(alpha = 0.8f)) }
+        )
+    }
+
+    if (incomingUndoRequestId != null && incomingUndoFingerprint != null && incomingUndoTargetFingerprint != null) {
+        val requestId = incomingUndoRequestId!!
+        val fingerprint = incomingUndoFingerprint!!
+        val targetFingerprint = incomingUndoTargetFingerprint!!
+        AlertDialog(
+            onDismissRequest = { sendUndoResponse(requestId, fingerprint, targetFingerprint, accepted = false) },
+            confirmButton = {
+                TextButton(onClick = { sendUndoResponse(requestId, fingerprint, targetFingerprint, accepted = true) }) {
+                    Text("Подтвердить", color = Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sendUndoResponse(requestId, fingerprint, targetFingerprint, accepted = false) }) {
+                    Text("Отклонить", color = ErrorColor)
+                }
+            },
+            title = { Text("Отменить последний ход?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
+            text = { Text("Соперник просит вернуть его последний ход. Лег не должен быть завершён.", color = Color.White.copy(alpha = 0.8f)) }
         )
     }
 }
