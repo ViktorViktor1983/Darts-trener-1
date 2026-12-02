@@ -114,13 +114,13 @@ object Game501SettingsStorage {
     // ── Быстрые кнопки ──
     fun getQuickSums(context: Context): List<Int> {
         val raw = prefs(context).getString(KEY_QUICK_SUMS, "") ?: ""
-        if (raw.isBlank()) return DEFAULT_QUICK_SUMS
+        if (raw.isBlank()) return DEFAULT_QUICK_SUMS.sorted()
         val list = raw.split("|").mapNotNull { it.toIntOrNull() }
-        return if (list.size == 11) list else DEFAULT_QUICK_SUMS
+        return if (list.size == 11) list.sorted() else DEFAULT_QUICK_SUMS.sorted()
     }
 
     fun setQuickSums(context: Context, values: List<Int>) {
-        prefs(context).edit().putString(KEY_QUICK_SUMS, values.joinToString("|")).apply()
+        prefs(context).edit().putString(KEY_QUICK_SUMS, values.sorted().joinToString("|")).apply()
     }
 
     fun getGamesCounter(context: Context): Int = prefs(context).getInt(KEY_GAMES_COUNTER, 0)
