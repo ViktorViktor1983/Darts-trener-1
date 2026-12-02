@@ -102,7 +102,6 @@ fun Game501Screen(
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val myName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
     
