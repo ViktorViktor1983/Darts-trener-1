@@ -59,6 +59,15 @@ fun OnlineLobbyScreen(
     var sets by remember { mutableStateOf(prefs.getInt("sets", 1)) }
     var saveToTraining by remember { mutableStateOf(prefs.getBoolean("save_to_training", false)) }
     var showCheckoutHints by remember { mutableStateOf(prefs.getBoolean("show_checkout_hints", false)) }
+    var vkProfileLink by remember { mutableStateOf(prefs.getString("vk_profile_link", "") ?: "") }
+    var maxProfileLink by remember { mutableStateOf(prefs.getString("max_profile_link", "") ?: "") }
+    var dontAskForProfileLinks by remember {
+        mutableStateOf(
+            prefs.getBoolean("dont_ask_profile_links", false) ||
+                    vkProfileLink.isNotBlank() || maxProfileLink.isNotBlank()
+        )
+    }
+    var showProfileLinksDialog by remember { mutableStateOf(false) }
 
     // НАСТРОЙКИ ПРИГЛАШЕНИЙ
     var allowGlobalInvites by remember { mutableStateOf(prefs.getBoolean("allow_global_invites", true)) }
@@ -76,6 +85,12 @@ fun OnlineLobbyScreen(
 
     // ПРИНУДИТЕЛЬНО ОТКРЫВАЕМ ОКНО ВВОДА, ЕСЛИ НИК ПУСТОЙ ИЛИ ЗАПРЕЩЕННЫЙ
     var showNicknameDialog by remember { mutableStateOf(nickname.isBlank() || !isNicknameAllowed(nickname)) }
+
+    LaunchedEffect(nickname) {
+        if (nickname.isNotBlank() && !prefs.getBoolean("dont_ask_profile_links", false)) {
+            showProfileLinksDialog = true
+        }
+    }
     
     var showLevelDialog by remember { mutableStateOf(false) }
     var showFriendDialog by remember { mutableStateOf(false) }
@@ -286,6 +301,85 @@ fun OnlineLobbyScreen(
             Text("👥 Играть с другом", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
         Spacer(Modifier.height(8.dp))
+    }
+
+    if (showProfileLinksDialog) {
+        AlertDialog(
+            onDismissRequest = { showProfileLinksDialog = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    dontAskForProfileLinks = dontAskForProfileLinks ||
+                        vkProfileLink.isNotBlank() || maxProfileLink.isNotBlank()
+                    prefs.edit()
+                        .putString("vk_profile_link", vkProfileLink.trim())
+                        .putString("max_profile_link", maxProfileLink.trim())
+                        .putBoolean("dont_ask_profile_links", dontAskForProfileLinks)
+                        .apply()
+                    showProfileLinksDialog = false
+                }) { Text("Сохранить", color = Accent, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProfileLinksDialog = false }) {
+                    Text("Отмена", color = Color.White.copy(alpha = 0.65f))
+                }
+            },
+            title = { Text("Ссылки для голосовой связи", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        "По желанию добавь ссылки на свои профили. Чтобы скопировать ссылку, " +
+                                "открой профиль в VK или MAX и выбери «Поделиться» или «Скопировать ссылку».",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = vkProfileLink,
+                        onValueChange = {
+                            vkProfileLink = it
+                            if (it.isNotBlank()) dontAskForProfileLinks = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Ссылка на страницу VK") },
+                        placeholder = { Text("https://vk.com/...") }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = maxProfileLink,
+                        onValueChange = {
+                            maxProfileLink = it
+                            if (it.isNotBlank()) dontAskForProfileLinks = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Ссылка на страницу MAX") },
+                        placeholder = { Text("Ссылка на профиль MAX") }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { dontAskForProfileLinks = !dontAskForProfileLinks },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(
+                            checked = dontAskForProfileLinks,
+                            onCheckedChange = { dontAskForProfileLinks = it }
+                        )
+                        Text("Больше не показывать", color = Color.White, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Ссылки сохраняются только на этом телефоне и не отправляются при входе или поиске. " +
+                                "Они будут переданы сопернику только если ты сам отправишь ему запрос на связь.",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            },
+            containerColor = TileBgDark
+        )
     }
 
     // --- ОКНО НАСТРОЕК ПРИГЛАШЕНИЙ ---

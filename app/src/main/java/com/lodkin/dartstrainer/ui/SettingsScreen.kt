@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
@@ -42,6 +43,10 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     var showConfirm by remember { mutableStateOf(false) }
+    val onlinePrefs = remember { context.getSharedPreferences("online_prefs", Context.MODE_PRIVATE) }
+    var vkProfileLink by remember { mutableStateOf(onlinePrefs.getString("vk_profile_link", "") ?: "") }
+    var maxProfileLink by remember { mutableStateOf(onlinePrefs.getString("max_profile_link", "") ?: "") }
+    var showProfileLinksEditor by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -103,6 +108,30 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(Modifier.height(16.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(TileBg)
+                    .clickable { showProfileLinksEditor = true }
+                    .padding(16.dp)
+            ) {
+                Column {
+                    Text("Профили для голосовой связи", color = GoldAccent, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "VK: ${if (vkProfileLink.isBlank()) "не задана" else "ссылка сохранена"}  ·  " +
+                                "MAX: ${if (maxProfileLink.isBlank()) "не задана" else "ссылка сохранена"}",
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Изменить ссылки", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
 
             Text(
@@ -142,6 +171,60 @@ fun SettingsScreen(
 
             Spacer(Modifier.height(24.dp))
         }
+    }
+
+    if (showProfileLinksEditor) {
+        AlertDialog(
+            onDismissRequest = { showProfileLinksEditor = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    onlinePrefs.edit()
+                        .putString("vk_profile_link", vkProfileLink.trim())
+                        .putString("max_profile_link", maxProfileLink.trim())
+                        .putBoolean(
+                            "dont_ask_profile_links",
+                            onlinePrefs.getBoolean("dont_ask_profile_links", false) ||
+                                    vkProfileLink.isNotBlank() || maxProfileLink.isNotBlank()
+                        )
+                        .apply()
+                    showProfileLinksEditor = false
+                }) { Text("Сохранить", color = Accent, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showProfileLinksEditor = false }) {
+                    Text("Отмена", color = Color.White.copy(alpha = 0.6f))
+                }
+            },
+            title = { Text("Ссылки профилей", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = vkProfileLink,
+                        onValueChange = { vkProfileLink = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Ссылка VK") },
+                        placeholder = { Text("https://vk.com/...") }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = maxProfileLink,
+                        onValueChange = { maxProfileLink = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text("Ссылка MAX") },
+                        placeholder = { Text("Ссылка на профиль MAX") }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Ссылки хранятся на телефоне и не отправляются автоматически.",
+                        color = Color.White.copy(alpha = 0.55f),
+                        fontSize = 11.sp
+                    )
+                }
+            },
+            containerColor = TileBgDark
+        )
     }
 
     if (showConfirm) {
