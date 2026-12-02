@@ -45,7 +45,9 @@ fun OnlineChatOverlay(
     onSendMessage: (String) -> Unit,
     onClose: () -> Unit,
     onExpand: () -> Unit,
-    onOpenLink: (String) -> Unit = {}
+    onOpenLink: (String) -> Unit = {},
+    voiceInvitePlatforms: List<String> = emptyList(),
+    onVoiceInvite: (String) -> Unit = {}
 ) {
     if (!isExpanded) {
         // Компактный вид (когда чат свернут)
@@ -57,12 +59,11 @@ fun OnlineChatOverlay(
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             contentAlignment = Alignment.TopStart
         ) {
-            val recentMessages = messages.takeLast(3)
-            
-            if (recentMessages.isNotEmpty()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                val recentMessages = messages.takeLast(3)
+
+                if (recentMessages.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     recentMessages.forEachIndexed { index, msg ->
                         val isLast = index == recentMessages.lastIndex
                         val actionUrl = msg.actionUrl
@@ -106,9 +107,14 @@ fun OnlineChatOverlay(
                             )
                         }
                     }
+                    }
+                } else {
+                    Text("Нет сообщений", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
                 }
-            } else {
-                Text("Нет сообщений", color = Color.White.copy(alpha = 0.5f), fontSize = 13.sp)
+
+                if (voiceInvitePlatforms.isNotEmpty()) {
+                    VoiceInviteActions(platforms = voiceInvitePlatforms, onInvite = onVoiceInvite)
+                }
             }
             
             if (unreadCount > 0) {
@@ -156,6 +162,14 @@ fun OnlineChatOverlay(
                     Text("Чат", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     
                     // Большой и заметный крестик
+
+                if (voiceInvitePlatforms.isNotEmpty()) {
+                    VoiceInviteActions(
+                        platforms = voiceInvitePlatforms,
+                        onInvite = onVoiceInvite,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -268,6 +282,26 @@ fun OnlineChatOverlay(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun VoiceInviteActions(
+    platforms: List<String>,
+    onInvite: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        platforms.forEach { platform ->
+            val label = if (platform == "vk") "Пригласить VK" else "Пригласить MAX"
+            Text(
+                label,
+                color = Color(0xFF1565C0),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clickable { onInvite(platform) }.padding(vertical = 4.dp)
+            )
         }
     }
 }

@@ -86,6 +86,12 @@ private data class PendingMatchRecord(
     val prevPpr: Float?
 )
 
+private data class IncomingVoiceInvite(
+    val senderName: String,
+    val platform: String,
+    val profileUrl: String
+)
+
 @Composable
 fun Game501Screen(
     repository: Game501Repository,
@@ -141,6 +147,7 @@ fun Game501Screen(
     var awaitingUndoSyncFingerprint by remember { mutableStateOf<String?>(null) }
     var showVoiceInvitePrompt by remember(onlineMatchId) { mutableStateOf(false) }
     var didOfferVoiceInvite by remember(onlineMatchId) { mutableStateOf(false) }
+    var incomingVoiceInvite by remember(onlineMatchId) { mutableStateOf<IncomingVoiceInvite?>(null) }
 
     var pendingLegRecord by remember { mutableStateOf<PendingLegRecord?>(null) }
     var pendingMatchRecord by remember { mutableStateOf<PendingMatchRecord?>(null) }
@@ -160,6 +167,10 @@ fun Game501Screen(
     val showCheckoutHints = isOnlineGame && context.getSharedPreferences("online_prefs", android.content.Context.MODE_PRIVATE)
         .getBoolean("show_checkout_hints", false)
     val voiceProfilePrefs = remember { context.getSharedPreferences("online_prefs", android.content.Context.MODE_PRIVATE) }
+    val voiceInvitePlatforms = buildList {
+        if (validatedVoiceProfileUrl("vk", voiceProfilePrefs.getString("vk_profile_link", "") ?: "") != null) add("vk")
+        if (validatedVoiceProfileUrl("max", voiceProfilePrefs.getString("max_profile_link", "") ?: "") != null) add("max")
+    }
     val localPlayer = game.players.getOrNull(onlinePlayerIndex)
     val localCheckoutPaths = localPlayer?.let { CheckoutTable.pathsFor(it.score) }
     val undoPending = pendingUndoRequestId != null || incomingUndoRequestId != null || awaitingUndoSyncFingerprint != null
@@ -235,7 +246,7 @@ fun Game501Screen(
         }
         val matchId = onlineMatchId ?: return
         val messageText = "$VOICE_INVITE_MESSAGE_PREFIX|$platform|${Uri.encode(profileUrl)}"
-        val linkLabel = if (platform == "vk") "Пригласить во ВКонтакте" else "Пригласить в MAX"
+        val platformName = if (platform == "vk") "ВКонтакте" else "MAX"
         showVoiceInvitePrompt = false
         scope.launch {
             val error = OnlineNetworkManager.sendChatMessage(matchId, myName, messageText)
@@ -246,9 +257,8 @@ fun Game501Screen(
                     ChatMessage(
                         id = System.currentTimeMillis().toString(),
                         senderName = myName,
-                        text = linkLabel,
-                        isMyMessage = true,
-                        actionUrl = profileUrl
+                        text = "Предложение звонка через $platformName отправлено сопернику",
+                        isMyMessage = true
                     )
                 )
             }
@@ -480,11 +490,16 @@ fun Game501Screen(
                                 validatedVoiceProfileUrl(platform, Uri.decode(encodedUrl))
                             } else null
                             if (profileUrl != null && platform != null) {
+                                incomingVoiceInvite = IncomingVoiceInvite(
+                                    senderName = msg.fromUser,
+                                    platform = platform,
+                                    profileUrl = profileUrl
+                                )
                                 chatMessages.add(
                                     ChatMessage(
                                         id = msg.id,
                                         senderName = msg.fromUser,
-                                        text = if (platform == "vk") "Пригласить во ВКонтакте" else "Пригласить в MAX",
+                                        text = "Приглашение на аудиосвязь · открыть профиль",
                                         isMyMessage = false,
                                         actionUrl = profileUrl
                                     )
@@ -1002,7 +1017,9 @@ fun Game501Screen(
                             },
                             onClose = { isChatExpanded = false },
                             onExpand = { isChatExpanded = true; unreadChatCount = 0 },
-                            onOpenLink = { openVoiceProfile(it) }
+                            onOpenLink = { openVoiceProfile(it) },
+                            voiceInvitePlatforms = voiceInvitePlatforms,
+                            onVoiceInvite = { sendVoiceInvite(it) }
                         )
                     }
                 } else {
@@ -1015,7 +1032,9 @@ fun Game501Screen(
                         onSendMessage = {},
                         onClose = {},
                         onExpand = { isChatExpanded = true; unreadChatCount = 0 },
-                        onOpenLink = { openVoiceProfile(it) }
+                        onOpenLink = { openVoiceProfile(it) },
+                        voiceInvitePlatforms = voiceInvitePlatforms,
+                        onVoiceInvite = { sendVoiceInvite(it) }
                     )
                 }
             } else {
@@ -1306,6 +1325,39 @@ fun Game501Screen(
                         )
                     }
                 }
+            },
+            containerColor = TileBgDark
+        )
+    }
+
+    val voiceInvite = incomingVoiceInvite
+    if (voiceInvite != null && isOnlineGame && onlinePlayerIndex != 0) {
+        val platformName = if (voiceInvite.platform == "vk") "ВКонтакте" else "MAX"
+        AlertDialog(
+            onDismissRequest = { incomingVoiceInvite = null },
+            confirmButton = {
+                TextButton(onClick = {
+                    incomingVoiceInvite = null
+                    openVoiceProfile(voiceInvite.profileUrl)
+                }) {
+                    Text("Открыть $platformName", color = Accent, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { incomingVoiceInvite = null }) {
+                    Text("Позже", color = Color.White.copy(alpha = 0.65f))
+                }
+            },
+            title = {
+                Text("Аудиосвязь с ${voiceInvite.senderName}?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Text(
+                    "Соперник приглашает связаться через $platformName. Откроется его профиль; звонок можно начать в приложении мессенджера.",
+                    color = Color.White.copy(alpha = 0.78f),
+                    fontSize = 13.sp,
+                    lineHeight = 18.sp
+                )
             },
             containerColor = TileBgDark
         )
