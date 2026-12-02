@@ -40,7 +40,9 @@ fun MainMenuScreen(
     onStatsClick: () -> Unit,
     onSettingsClick: () -> Unit,
     onOpenDetailedStats: () -> Unit,
-    onOnlineClick: () -> Unit
+    onOnlineClick: () -> Unit,
+    onContactClick: () -> Unit,
+    onOpenAbout: () -> Unit
 ) {
     val context = LocalContext.current
     val repository = remember {
@@ -76,14 +78,17 @@ fun MainMenuScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Spacer(Modifier.size(48.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                HeaderActionButton("Связь", onContactClick)
+                HeaderActionButton("О программе", onOpenAbout)
+            }
 
             Text(
                 text = "Darts Trainer",
-                fontSize = 28.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
                 color = GoldAccent,
-                letterSpacing = 2.sp,
+                letterSpacing = 1.sp,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
@@ -159,6 +164,26 @@ fun MainMenuScreen(
                 .weight(1f),
             onFreePlay = onFreePlay,
             onStatsClick = onStatsClick
+        )
+    }
+}
+
+@Composable
+private fun HeaderActionButton(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .height(40.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(TileBgDark)
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label,
+            color = Accent,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 7.dp)
         )
     }
 }

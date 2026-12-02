@@ -88,6 +88,7 @@ import com.lodkin.dartstrainer.theme.TileBg
 import com.lodkin.dartstrainer.theme.TileBgDark
 import com.lodkin.dartstrainer.ui.*
 import com.lodkin.dartstrainer.ui.about.AboutScreen
+import com.lodkin.dartstrainer.ui.about.DeveloperContactScreen
 import com.lodkin.dartstrainer.ui.online.OnlineLobbyScreen
 import com.lodkin.dartstrainer.ui.training.*
 import kotlinx.coroutines.Dispatchers
@@ -871,7 +872,9 @@ fun DartsTrainerApp() {
                     }, 
                     onStatsClick = { statsMenuKey++; screen = "stats_menu" },
                     onSettingsClick = { screen = "settings" }, onOpenDetailedStats = { screen = "detailed_stats" },
-                    onOnlineClick = { screen = "online_lobby" }
+                    onOnlineClick = { screen = "online_lobby" },
+                    onContactClick = { screen = "developer_contact" },
+                    onOpenAbout = { screen = "about_main" }
                 )
 
                 "online_lobby" -> {
@@ -1157,6 +1160,8 @@ fun DartsTrainerApp() {
                     onboardingDone = false; screen = "main"; stage = "welcome"
                 })
                 "about" -> AboutScreen(onBack = { screen = "settings" })
+                "about_main" -> AboutScreen(onBack = { screen = "main" })
+                "developer_contact" -> DeveloperContactScreen(onBack = { screen = "main" })
             }
         }
 
