@@ -1,5 +1,6 @@
 package com.lodkin.dartstrainer.ui.game501
 
+import android.net.Uri
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,6 +57,18 @@ private val PaleYellowText = Color(0xFF3E2723)
 private const val RECORD_KEY_LEG = "game501_leg"
 private const val RECORD_KEY_MATCH = "game501_match"
 private const val UNDO_MESSAGE_PREFIX = "__DARTS_UNDO__"
+private fun validatedVoiceProfileUrl(platform: String, rawUrl: String): String? {
+    val url = rawUrl.trim()
+    val uri = Uri.parse(url)
+    val host = uri.host?.lowercase() ?: return null
+    val allowedHosts = when (platform) {
+        "vk" -> setOf("vk.ru", "www.vk.ru", "vk.com", "www.vk.com")
+        "max" -> setOf("max.ru", "www.max.ru")
+        else -> return null
+    }
+    return url.takeIf { uri.scheme.equals("https", ignoreCase = true) && host in allowedHosts }
+}
+private const val VOICE_INVITE_MESSAGE_PREFIX = "__DARTS_VOICE__"
 
 private data class PendingLegRecord(
     val isFirst: Boolean,
@@ -87,6 +101,8 @@ fun Game501Screen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     val myName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
     
@@ -124,6 +140,8 @@ fun Game501Screen(
     var incomingUndoFingerprint by remember { mutableStateOf<String?>(null) }
     var incomingUndoTargetFingerprint by remember { mutableStateOf<String?>(null) }
     var awaitingUndoSyncFingerprint by remember { mutableStateOf<String?>(null) }
+    var showVoiceInvitePrompt by remember(onlineMatchId) { mutableStateOf(false) }
+    var didOfferVoiceInvite by remember(onlineMatchId) { mutableStateOf(false) }
 
     var pendingLegRecord by remember { mutableStateOf<PendingLegRecord?>(null) }
     var pendingMatchRecord by remember { mutableStateOf<PendingMatchRecord?>(null) }
@@ -142,6 +160,7 @@ fun Game501Screen(
 
     val showCheckoutHints = isOnlineGame && context.getSharedPreferences("online_prefs", android.content.Context.MODE_PRIVATE)
         .getBoolean("show_checkout_hints", false)
+    val voiceProfilePrefs = remember { context.getSharedPreferences("online_prefs", android.content.Context.MODE_PRIVATE) }
     val localPlayer = game.players.getOrNull(onlinePlayerIndex)
     val localCheckoutPaths = localPlayer?.let { CheckoutTable.pathsFor(it.score) }
     val undoPending = pendingUndoRequestId != null || incomingUndoRequestId != null || awaitingUndoSyncFingerprint != null
@@ -192,10 +211,54 @@ fun Game501Screen(
         }
     }
 
+    LaunchedEffect(isOnlineGame, onlineMatchId, game.isBullPhase) {
+        if (isOnlineGame && onlineMatchId != null && onlinePlayerIndex == 0 &&
+            game.isBullPhase && !didOfferVoiceInvite
+        ) {
+            didOfferVoiceInvite = true
+            showVoiceInvitePrompt = true
+        }
+    }
+
     fun addChatSystemMessage(text: String) {
         if (isOnlineGame) {
             chatMessages.add(ChatMessage(System.currentTimeMillis().toString(), "Система", text, isSystem = true))
         }
+    }
+
+    fun sendVoiceInvite(platform: String) {
+        val preferenceKey = if (platform == "vk") "vk_profile_link" else "max_profile_link"
+        val profileUrl = validatedVoiceProfileUrl(platform, voiceProfilePrefs.getString(preferenceKey, "") ?: "")
+        if (profileUrl == null) {
+            addChatSystemMessage("Ссылка профиля не задана или неверна. Добавьте её в настройках онлайн-лобби.")
+            showVoiceInvitePrompt = false
+            return
+        }
+        val matchId = onlineMatchId ?: return
+        val messageText = "$VOICE_INVITE_MESSAGE_PREFIX|$platform|${Uri.encode(profileUrl)}"
+        val linkLabel = if (platform == "vk") "Пригласить во ВКонтакте" else "Пригласить в MAX"
+        showVoiceInvitePrompt = false
+        scope.launch {
+            val error = OnlineNetworkManager.sendChatMessage(matchId, myName, messageText)
+            if (error != null) {
+                addChatSystemMessage("Не удалось отправить приглашение: $error")
+            } else {
+                chatMessages.add(
+                    ChatMessage(
+                        id = System.currentTimeMillis().toString(),
+                        senderName = myName,
+                        text = linkLabel,
+                        isMyMessage = true,
+                        actionUrl = profileUrl
+                    )
+                )
+            }
+        }
+    }
+
+    fun openVoiceProfile(url: String) {
+        runCatching { uriHandler.openUri(url) }
+            .onFailure { addChatSystemMessage("Не удалось открыть ссылку профиля") }
     }
 
     // ────────────────────────────────────────────────────────
@@ -410,6 +473,30 @@ fun Game501Screen(
                 for (msg in newMsgs) {
                     if (msg.fromUser == myName && msg.text.startsWith("$UNDO_MESSAGE_PREFIX|")) continue
                     if (msg.fromUser != myName) {
+                        if (msg.text.startsWith("$VOICE_INVITE_MESSAGE_PREFIX|")) {
+                            val parts = msg.text.split('|', limit = 3)
+                            val platform = parts.getOrNull(1)
+                            val encodedUrl = parts.getOrNull(2)
+                            val profileUrl = if (platform != null && encodedUrl != null) {
+                                validatedVoiceProfileUrl(platform, Uri.decode(encodedUrl))
+                            } else null
+                            if (profileUrl != null && platform != null) {
+                                chatMessages.add(
+                                    ChatMessage(
+                                        id = msg.id,
+                                        senderName = msg.fromUser,
+                                        text = if (platform == "vk") "Пригласить во ВКонтакте" else "Пригласить в MAX",
+                                        isMyMessage = false,
+                                        actionUrl = profileUrl
+                                    )
+                                )
+                                if (!isChatExpanded) unreadChatCount++
+                            } else {
+                                addChatSystemMessage("Получена некорректная ссылка приглашения")
+                            }
+                            lastSeenMessageCount = remoteMsgs.size
+                            continue
+                        }
                         if (msg.text.startsWith("$UNDO_MESSAGE_PREFIX|")) {
                             val parts = msg.text.split('|')
                             when (parts.getOrNull(1)) {
@@ -915,7 +1002,8 @@ fun Game501Screen(
                                 isChatExpanded = false 
                             },
                             onClose = { isChatExpanded = false },
-                            onExpand = { isChatExpanded = true; unreadChatCount = 0 }
+                            onExpand = { isChatExpanded = true; unreadChatCount = 0 },
+                            onOpenLink = { openVoiceProfile(it) }
                         )
                     }
                 } else {
@@ -927,7 +1015,8 @@ fun Game501Screen(
                         unreadCount = unreadChatCount,
                         onSendMessage = {},
                         onClose = {},
-                        onExpand = { isChatExpanded = true; unreadChatCount = 0 }
+                        onExpand = { isChatExpanded = true; unreadChatCount = 0 },
+                        onOpenLink = { openVoiceProfile(it) }
                     )
                 }
             } else {
@@ -1163,6 +1252,63 @@ fun Game501Screen(
             },
             title = { Text("Прервать игру?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold) },
             text = { Text("Партия автоматически сохраняется. Ты можешь вернуться к ней позже из статистики — она будет отмечена красным.\n\nЛибо удалить её навсегда.", color = Color.White, fontSize = 14.sp) }
+        )
+    }
+
+    if (showVoiceInvitePrompt && isOnlineGame && onlinePlayerIndex == 0) {
+        val vkAvailable = validatedVoiceProfileUrl(
+            "vk",
+            voiceProfilePrefs.getString("vk_profile_link", "") ?: ""
+        ) != null
+        val maxAvailable = validatedVoiceProfileUrl(
+            "max",
+            voiceProfilePrefs.getString("max_profile_link", "") ?: ""
+        ) != null
+        AlertDialog(
+            onDismissRequest = { showVoiceInvitePrompt = false },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { showVoiceInvitePrompt = false }) {
+                    Text("Отмена", color = ErrorColor, fontWeight = FontWeight.Bold)
+                }
+            },
+            title = {
+                Text("Позвать соперника на аудиосвязь?", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            },
+            text = {
+                Column {
+                    Text(
+                        "Выбранный профиль появится у соперника в игровом чате. Он сможет открыть страницу и сам начать звонок в мессенджере.",
+                        color = Color.White.copy(alpha = 0.75f),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = { sendVoiceInvite("vk") }, enabled = vkAvailable) {
+                        Text(
+                            if (vkAvailable) "Пригласить во ВКонтакте" else "ВКонтакте · ссылка не задана",
+                            color = if (vkAvailable) Accent else Color.White.copy(alpha = 0.35f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    TextButton(onClick = { sendVoiceInvite("max") }, enabled = maxAvailable) {
+                        Text(
+                            if (maxAvailable) "Пригласить в MAX" else "MAX · ссылка не задана",
+                            color = if (maxAvailable) Accent else Color.White.copy(alpha = 0.35f),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (!vkAvailable && !maxAvailable) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Сначала добавьте ссылки в настройках онлайн-лобби.",
+                            color = GoldAccent,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            },
+            containerColor = TileBgDark
         )
     }
 

@@ -32,7 +32,8 @@ data class ChatMessage(
     val senderName: String,
     val text: String,
     val isMyMessage: Boolean = false,
-    val isSystem: Boolean = false
+    val isSystem: Boolean = false,
+    val actionUrl: String? = null
 )
 
 @Composable
@@ -43,7 +44,8 @@ fun OnlineChatOverlay(
     unreadCount: Int,
     onSendMessage: (String) -> Unit,
     onClose: () -> Unit,
-    onExpand: () -> Unit
+    onExpand: () -> Unit,
+    onOpenLink: (String) -> Unit = {}
 ) {
     if (!isExpanded) {
         // Компактный вид (когда чат свернут)
@@ -63,6 +65,7 @@ fun OnlineChatOverlay(
                 ) {
                     recentMessages.forEachIndexed { index, msg ->
                         val isLast = index == recentMessages.lastIndex
+                        val actionUrl = msg.actionUrl
 
                         if (msg.isSystem) {
                             Text(
@@ -72,6 +75,17 @@ fun OnlineChatOverlay(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 lineHeight = 14.sp
+                            )
+                        } else if (actionUrl != null) {
+                            Text(
+                                "${msg.senderName}: ${msg.text}",
+                                color = Color(0xFF1565C0),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = if (isLast) Int.MAX_VALUE else 1,
+                                overflow = TextOverflow.Ellipsis,
+                                lineHeight = 14.sp,
+                                modifier = Modifier.clickable { onOpenLink(actionUrl) }
                             )
                         } else {
                             Text(
@@ -171,6 +185,7 @@ fun OnlineChatOverlay(
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
                             )
                         } else {
+                            val actionUrl = msg.actionUrl
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = if (msg.isMyMessage) Arrangement.End else Arrangement.Start
@@ -190,12 +205,23 @@ fun OnlineChatOverlay(
                                             fontWeight = FontWeight.Bold
                                         )
                                     }
-                                    Text(
-                                        msg.text,
-                                        color = if (msg.isMyMessage) Color.White else Color.Black,
-                                        fontSize = 14.sp,
-                                        lineHeight = 18.sp
-                                    )
+                                    if (actionUrl != null) {
+                                        Text(
+                                            msg.text,
+                                            color = Color(0xFF1565C0),
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.clickable { onOpenLink(actionUrl) }
+                                        )
+                                    } else {
+                                        Text(
+                                            msg.text,
+                                            color = if (msg.isMyMessage) Color.White else Color.Black,
+                                            fontSize = 14.sp,
+                                            lineHeight = 18.sp
+                                        )
+                                    }
                                 }
                             }
                         }
