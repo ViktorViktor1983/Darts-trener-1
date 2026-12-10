@@ -1,8 +1,10 @@
 package com.lodkin.dartstrainer.ui.online
 
 import androidx.compose.animation.core.*
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,6 +111,7 @@ fun OnlineLobbyScreen(
     var incomingInvite by remember { mutableStateOf<OnlineInvite?>(null) }
     var showExpiredDialog by remember { mutableStateOf(false) }
     var inviteErrorMsg by remember { mutableStateOf<String?>(null) }
+    var showSupportBanner by remember { mutableStateOf(false) }
 
     // Список друзей
     var friendsList by remember { mutableStateOf(FriendsStorage.getFriends(context)) }
@@ -184,6 +187,7 @@ fun OnlineLobbyScreen(
             isFriendSearch = true
             targetOpponent = target
             searchPhase = SearchPhase.SEARCHING
+            showSupportBanner = true
         } else {
             inviteErrorMsg = "Игрок «$target» выключил личные приглашения или не найден"
         }
@@ -631,6 +635,7 @@ fun OnlineLobbyScreen(
                         targetOpponent = target.trim()
                         showFriendDialog = false
                         searchPhase = SearchPhase.SEARCHING
+                        showSupportBanner = true
                     } else {
                         errorMsg = "Игрок выключил личные приглашения или не найден"
                     }
@@ -819,6 +824,7 @@ fun OnlineLobbyScreen(
                                         isFriendSearch = false
                                         targetOpponent = "Все игроки (${opponents.size})"
                                         searchPhase = SearchPhase.SEARCHING
+                                        showSupportBanner = true
                                     } else {
                                         connectionError = true; errorMsg = "Ошибка отправки приглашений"
                                     }
@@ -839,6 +845,8 @@ fun OnlineLobbyScreen(
     }
 
     if (searchPhase == SearchPhase.SEARCHING && targetOpponent != null) {
+        // Пока ждём ответа на приглашение, системная кнопка «Назад» заблокирована
+        BackHandler(enabled = true) { }
         val oppName = targetOpponent ?: ""
         WaitingForAcceptDialog(
             opponentName = oppName,
@@ -928,14 +936,26 @@ fun OnlineLobbyScreen(
             text = { Text(inviteErrorMsg ?: "", color = Color.White.copy(alpha = 0.7f)) }
         )
     }
+
+    // БАННЕР ПОДДЕРЖКИ ПРОЕКТА — всплывает при отправке приглашения, закрывается крестиком
+    if (showSupportBanner) {
+        SupportBanner(onClose = { showSupportBanner = false })
+    }
 }
 
 @Composable
 private fun WaitingForAcceptDialog(opponentName: String, isFriend: Boolean, timeSeconds: Int, onTimeout: () -> Unit, onCancel: () -> Unit) {
     var secondsLeft by remember { mutableStateOf(timeSeconds) }
     LaunchedEffect(Unit) { while (secondsLeft > 0) { delay(1000L); secondsLeft -= 1 }; onTimeout() }
-    Dialog(onDismissRequest = { }, properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        Box(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(TileBgDark).padding(24.dp)) {
+    // Обычный overlay, а не Dialog: поверх должны рисоваться баннер поддержки и остальной UI
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.45f))
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).clip(RoundedCornerShape(24.dp)).background(TileBgDark).padding(24.dp)) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = GoldAccent, modifier = Modifier.size(60.dp), strokeWidth = 4.dp)
                 Spacer(Modifier.height(20.dp))

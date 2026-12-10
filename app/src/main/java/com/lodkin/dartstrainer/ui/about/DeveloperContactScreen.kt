@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lodkin.dartstrainer.data.SupportInfo
 import com.lodkin.dartstrainer.theme.Accent
 import com.lodkin.dartstrainer.theme.DarkBg
 import com.lodkin.dartstrainer.theme.GoldAccent
@@ -39,7 +40,6 @@ import com.lodkin.dartstrainer.theme.TileBgDark
 
 private const val VK_PROFILE_URL = "https://vk.ru/id479229339"
 private const val MAX_PROFILE_URL = "https://max.ru/u/f9LHodD0cOI6i7-7XFyaT7j2KVQHkBAj6fePs4dng5lkaq-teqM3SE-1Ajw"
-private const val SUPPORT_PHONE = "89992203811"
 
 @Composable
 fun DeveloperContactScreen(onBack: () -> Unit) {
@@ -97,11 +97,19 @@ fun DeveloperContactScreen(onBack: () -> Unit) {
         SectionTitle("Поддержать проект")
         Spacer(Modifier.height(8.dp))
         BodyText(
-            "Darts Trainer бесплатный и без рекламы. Если приложение вам полезно и есть желание " +
-                    "поддержать его развитие, добровольный перевод поможет покрывать ежемесячные " +
-                    "расходы на сервер. Даже 30–50 ₽ в месяц уже помогают держать проект на плаву. " +
-                    "Можно также перевести 3 ₽ за онлайн-матч. Поддержка полностью добровольная: " +
-                    "пользоваться приложением можно бесплатно в любом случае."
+            "Darts Trainer — бесплатное приложение без рекламы: все тренировки, статистика " +
+                    "и онлайн-игры доступны каждому."
+        )
+        Spacer(Modifier.height(6.dp))
+        BodyText(
+            "Но онлайн-часть живёт на сервере — он хранит игроков, друзей, приглашения и матчи, " +
+                    "и я ежемесячно оплачиваю его сам. Для меня важно, чтобы проект жил и развивался."
+        )
+        Spacer(Modifier.height(6.dp))
+        BodyText(
+            "Если есть желание и возможность — можешь поддержать его переводом на Т-Банк " +
+                    "по номеру ниже. Это добровольно: без поддержки работает всё то же самое. " +
+                    "Даже 30–50 ₽ помогают серверу оставаться на плаву. Спасибо!"
         )
         Spacer(Modifier.height(12.dp))
 
@@ -114,7 +122,7 @@ fun DeveloperContactScreen(onBack: () -> Unit) {
                 .clip(RoundedCornerShape(12.dp))
                 .background(TileBg)
                 .clickable {
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Номер Т-Банка", SUPPORT_PHONE))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Номер Т-Банка", SupportInfo.PHONE))
                     Toast.makeText(context, "Номер скопирован", Toast.LENGTH_SHORT).show()
                 }
                 .padding(14.dp)
@@ -122,7 +130,7 @@ fun DeveloperContactScreen(onBack: () -> Unit) {
             Text("Т-Банк · перевод по номеру телефона", color = Color.White, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
             Text(
-                "8 999 220-38-11",
+                SupportInfo.PHONE_DISPLAY,
                 color = Accent,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
