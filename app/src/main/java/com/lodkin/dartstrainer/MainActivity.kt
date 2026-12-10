@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.lodkin.dartstrainer.data.FriendsStorage
 import com.lodkin.dartstrainer.data.SettingsStorage
 import com.lodkin.dartstrainer.data.aroundclock.AroundClockDatabase
 import com.lodkin.dartstrainer.data.aroundclock.AroundClockOrder
@@ -89,6 +90,7 @@ import com.lodkin.dartstrainer.theme.TileBgDark
 import com.lodkin.dartstrainer.ui.*
 import com.lodkin.dartstrainer.ui.about.AboutScreen
 import com.lodkin.dartstrainer.ui.about.DeveloperContactScreen
+import com.lodkin.dartstrainer.ui.online.FriendsListDialog
 import com.lodkin.dartstrainer.ui.online.OnlineLobbyScreen
 import com.lodkin.dartstrainer.ui.training.*
 import kotlinx.coroutines.Dispatchers
@@ -226,6 +228,10 @@ fun DartsTrainerApp() {
     val onlinePrefs = remember { context.getSharedPreferences("online_prefs", Context.MODE_PRIVATE) }
     val myOnlineNickname = onlinePrefs.getString("nickname", "") ?: ""
 
+    // ДРУЗЬЯ НА ГЛАВНОМ ЭКРАНЕ
+    var showFriendsDialog by remember { mutableStateOf(false) }
+    var pendingFriendInvite by remember { mutableStateOf<String?>(null) }
+
     // ── СТЕЙТЫ СВОБОДНОЙ ТРЕНИРОВКИ ──
     val prefs = context.getSharedPreferences("free_training_prefs", Context.MODE_PRIVATE)
     var isFreeTraining by remember { mutableStateOf(false) }
@@ -351,6 +357,17 @@ fun DartsTrainerApp() {
                     break
                 }
             }
+        }
+    }
+
+    // СЕРДЦЕБИЕНИЕ СТАТУСА (онлайн / играет), раз в 45 секунд
+    LaunchedEffect(screen, isOnlineGame) {
+        while (true) {
+            val nick = onlinePrefs.getString("nickname", "") ?: ""
+            if (nick.isNotBlank()) {
+                OnlineNetworkManager.updatePresence(nick, playing = isOnlineGame)
+            }
+            delay(45_000L)
         }
     }
 
@@ -872,14 +889,17 @@ fun DartsTrainerApp() {
                     }, 
                     onStatsClick = { statsMenuKey++; screen = "stats_menu" },
                     onSettingsClick = { screen = "settings" }, onOpenDetailedStats = { screen = "detailed_stats" },
-                    onOnlineClick = { screen = "online_lobby" },
+                    onOnlineClick = { pendingFriendInvite = null; screen = "online_lobby" },
+                    onFriendsClick = { showFriendsDialog = true },
                     onContactClick = { screen = "developer_contact" },
                     onOpenAbout = { screen = "about_main" }
                 )
 
                 "online_lobby" -> {
                     OnlineLobbyScreen(
-                        onBack = { screen = "main" },
+                        onBack = { pendingFriendInvite = null; screen = "main" },
+                        initialFriendInvite = pendingFriendInvite,
+                        onInitialFriendInviteHandled = { pendingFriendInvite = null },
                         onStartGame = { is501, level, legs, sets, opponentName, saveToTraining, onlineMatchId, isCreator ->
                             currentOnlineMatchId = onlineMatchId
                             currentOnlinePlayerIndex = if (isCreator) 0 else 1
@@ -1163,6 +1183,20 @@ fun DartsTrainerApp() {
                 "about_main" -> AboutScreen(onBack = { screen = "main" })
                 "developer_contact" -> DeveloperContactScreen(onBack = { screen = "main" })
             }
+        }
+
+        // ДИАЛОГ ДРУЗЕЙ НА ГЛАВНОМ ЭКРАНЕ
+        if (stage == "main" && screen == "main" && showFriendsDialog) {
+            val friendsForDialog = remember(showFriendsDialog) { FriendsStorage.getFriends(context) }
+            FriendsListDialog(
+                friends = friendsForDialog,
+                onDismiss = { showFriendsDialog = false },
+                onFriendClick = { friend ->
+                    showFriendsDialog = false
+                    pendingFriendInvite = friend.nickname
+                    screen = "online_lobby"
+                }
+            )
         }
 
         if (isTrainingActive && screen in TRAINING_SCREENS && !showRestTimer && screen != "training_free_summary" && !normativesActive) {

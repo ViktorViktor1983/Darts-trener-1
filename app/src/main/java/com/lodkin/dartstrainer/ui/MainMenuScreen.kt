@@ -41,6 +41,7 @@ fun MainMenuScreen(
     onSettingsClick: () -> Unit,
     onOpenDetailedStats: () -> Unit,
     onOnlineClick: () -> Unit,
+    onFriendsClick: () -> Unit,
     onContactClick: () -> Unit,
     onOpenAbout: () -> Unit
 ) {
@@ -127,31 +128,59 @@ fun MainMenuScreen(
 
         Spacer(Modifier.height(12.dp))
 
-        // КНОПКА ОНЛАЙН С ИКОНКОЙ ЛУПЫ
-        Box(
+        // КНОПКА ОНЛАЙН + КНОПКА ДРУЗЕЙ СПРАВА
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(60.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Accent) // Яркий голубой цвет
-                .clickable { onOnlineClick() },
-            contentAlignment = Alignment.Center
+                .height(60.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.Search, // Иконка лупы
-                    contentDescription = "Поиск онлайн",
-                    tint = DarkBg, // Черный (темный) цвет
-                    modifier = Modifier.size(24.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Играть онлайн",
-                    color = DarkBg, // Черный (темный) цвет
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.sp
-                )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Accent) // Яркий голубой цвет
+                    .clickable { onOnlineClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Search, // Иконка лупы
+                        contentDescription = "Поиск онлайн",
+                        tint = DarkBg, // Черный (темный) цвет
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Играть онлайн",
+                        color = DarkBg, // Черный (темный) цвет
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(88.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(TileBg)
+                    .clickable { onFriendsClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("👥", fontSize = 18.sp)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Друзья",
+                        color = Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 

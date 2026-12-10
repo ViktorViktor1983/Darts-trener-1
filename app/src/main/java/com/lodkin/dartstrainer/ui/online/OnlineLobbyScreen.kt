@@ -20,12 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.lodkin.dartstrainer.data.Friend
 import com.lodkin.dartstrainer.data.FriendsStorage
+import com.lodkin.dartstrainer.data.online.FriendStatus
 import com.lodkin.dartstrainer.data.online.OnlineInvite
 import com.lodkin.dartstrainer.data.online.OnlineNetworkManager
 import com.lodkin.dartstrainer.data.training.DartsNorms
@@ -45,7 +47,9 @@ private enum class NicknameCheckStatus { IDLE, CHECKING, FREE, TAKEN, ERROR }
 @Composable
 fun OnlineLobbyScreen(
     onBack: () -> Unit,
-    onStartGame: (is501: Boolean, level: Int, legs: Int, sets: Int, opponentName: String?, saveToTraining: Boolean, onlineMatchId: String?, isCreator: Boolean) -> Unit
+    onStartGame: (is501: Boolean, level: Int, legs: Int, sets: Int, opponentName: String?, saveToTraining: Boolean, onlineMatchId: String?, isCreator: Boolean) -> Unit,
+    initialFriendInvite: String? = null,
+    onInitialFriendInviteHandled: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -104,6 +108,7 @@ fun OnlineLobbyScreen(
     var targetOpponent by remember { mutableStateOf<String?>(null) }
     var incomingInvite by remember { mutableStateOf<OnlineInvite?>(null) }
     var showExpiredDialog by remember { mutableStateOf(false) }
+    var inviteErrorMsg by remember { mutableStateOf<String?>(null) }
 
     // Список друзей
     var friendsList by remember { mutableStateOf(FriendsStorage.getFriends(context)) }
@@ -157,6 +162,32 @@ fun OnlineLobbyScreen(
                 }
             }
         }
+    }
+
+    // АВТО-ПРИГЛАШЕНИЕ ДРУГА, ВЫБРАННОГО НА ГЛАВНОМ ЭКРАНЕ
+    LaunchedEffect(initialFriendInvite, nickname, password) {
+        val target = initialFriendInvite?.trim() ?: return@LaunchedEffect
+        if (target.isBlank()) return@LaunchedEffect
+        // Ждём, пока профиль будет настроен через диалог ника
+        if (nickname.isBlank() || password.isBlank() || !isNicknameAllowed(nickname)) return@LaunchedEffect
+
+        val regError = OnlineNetworkManager.registerPlayer(nickname, selectedLevel, password, allowGlobalInvites, allowPrivateInvites)
+        if (regError != null) {
+            inviteErrorMsg = regError
+            onInitialFriendInviteHandled()
+            return@LaunchedEffect
+        }
+
+        val mId = OnlineNetworkManager.sendSingleInvite(nickname, target)
+        if (mId != null) {
+            currentMatchId = mId
+            isFriendSearch = true
+            targetOpponent = target
+            searchPhase = SearchPhase.SEARCHING
+        } else {
+            inviteErrorMsg = "Игрок «$target» выключил личные приглашения или не найден"
+        }
+        onInitialFriendInviteHandled()
     }
 
     LaunchedEffect(currentMatchId) {
@@ -567,6 +598,22 @@ fun OnlineLobbyScreen(
         var errorMsg by remember { mutableStateOf("") }
         var isDropdownExpanded by remember { mutableStateOf(false) }
 
+        // Статусы друзей: обновляем, пока открыт диалог
+        var friendStatuses by remember { mutableStateOf<Map<String, FriendStatus>>(emptyMap()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                if (friendsList.isNotEmpty()) {
+                    friendStatuses = OnlineNetworkManager.getFriendPresences(friendsList.map { it.nickname })
+                }
+                delay(15_000L)
+            }
+        }
+        val sortedFriends = remember(friendsList, friendStatuses) {
+            friendsList.sortedWith(
+                compareBy({ friendStatusRank(friendStatuses[it.nickname]) }, { it.nickname.lowercase() })
+            )
+        }
+
         val sendInvite = { target: String ->
             if (target.isNotBlank() && !isConnecting) {
                 scope.launch {
@@ -632,12 +679,14 @@ fun OnlineLobbyScreen(
                                 if (friendsList.isEmpty()) {
                                     Text("Список пуст", color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.padding(16.dp))
                                 } else {
-                                    friendsList.forEach { friend ->
+                                    sortedFriends.forEach { friend ->
                                         DropdownMenuItem(
                                             text = { 
                                                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                    Text(friend.nickname, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(100.dp))
-                                                    Text(friend.note, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, modifier = Modifier.weight(1f))
+                                                    FriendStatusDot(friendStatuses[friend.nickname], size = 10.dp)
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Text(friend.nickname, color = Accent, fontWeight = FontWeight.Bold, modifier = Modifier.width(92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                                    Text(friend.note, color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                                     IconButton(onClick = { 
                                                         val updated = friendsList - friend
                                                         FriendsStorage.saveFriends(context, updated)
@@ -867,6 +916,16 @@ fun OnlineLobbyScreen(
             confirmButton = { TextButton(onClick = { showExpiredDialog = false }) { Text("OK", color = Accent) } },
             title = { Text("Устарело", color = Color.White, fontWeight = FontWeight.Bold) },
             text = { Text("Это приглашение больше недействительно. Скорее всего, игрок уже нашел другого соперника.", color = Color.White.copy(alpha = 0.7f)) }
+        )
+    }
+
+    // ОШИБКА АВТО-ПРИГЛАШЕНИЯ С ГЛАВНОГО ЭКРАНА
+    if (inviteErrorMsg != null) {
+        AlertDialog(
+            onDismissRequest = { inviteErrorMsg = null },
+            confirmButton = { TextButton(onClick = { inviteErrorMsg = null }) { Text("OK", color = Accent) } },
+            title = { Text("Не удалось пригласить", color = Color.White, fontWeight = FontWeight.Bold) },
+            text = { Text(inviteErrorMsg ?: "", color = Color.White.copy(alpha = 0.7f)) }
         )
     }
 }

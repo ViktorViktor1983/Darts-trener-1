@@ -156,20 +156,17 @@ fun OnlineChatOverlay(
                         .fillMaxWidth()
                         .background(Color(0xFFE0E0E0))
                         .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Чат", color = Color.Black, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    
-                    // Большой и заметный крестик
-
-                if (voiceInvitePlatforms.isNotEmpty()) {
-                    VoiceInviteActions(
-                        platforms = voiceInvitePlatforms,
-                        onInvite = onVoiceInvite,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)
+                    Text(
+                        "Чат",
+                        color = Color.Black,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
                     )
-                }
+
+                    // Большой и заметный крестик
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -180,6 +177,15 @@ fun OnlineChatOverlay(
                     ) {
                         Text("✕", color = Color.Black, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     }
+                }
+
+                // Кнопки голосовой связи — под шапкой, чтобы не вытеснять крестик
+                if (voiceInvitePlatforms.isNotEmpty()) {
+                    VoiceInviteActions(
+                        platforms = voiceInvitePlatforms,
+                        onInvite = onVoiceInvite,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                 }
 
                 // Лента сообщений

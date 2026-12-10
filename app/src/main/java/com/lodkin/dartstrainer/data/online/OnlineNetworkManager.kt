@@ -47,12 +47,18 @@ data class ChatMessageRecord(
     val created: String
 )
 
+enum class FriendStatus { ONLINE, PLAYING, OFFLINE }
+
 object OnlineNetworkManager {
     private const val BASE_URL = "http://179.236.147.116:8090"
     private const val PLAYERS_URL = "$BASE_URL/api/collections/players/records"
     private const val INVITES_URL = "$BASE_URL/api/collections/invites/records"
     private const val GAME_STATES_URL = "$BASE_URL/api/collections/game_states/records"
     private const val MESSAGES_URL = "$BASE_URL/api/collections/messages/records"
+
+    // Присутствие: активен, если heartbeat был не позже 120 секунд назад
+    private const val PRESENCE_TTL_MS = 120_000L
+    private val playerIdCache = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(10, TimeUnit.SECONDS)
@@ -196,6 +202,90 @@ object OnlineNetworkManager {
             }
             result
         } catch (e: Exception) { emptyList() }
+    }
+
+    // ── ПРИСУТСТВИЕ (СТАТУСЫ ИГРОКОВ) ──
+
+    private fun resolvePlayerId(nickname: String): String? {
+        playerIdCache[nickname]?.let { return it }
+        return try {
+            val filter = "(nickname='${nickname.replace("'", "")}')"
+            val encodedFilter = URLEncoder.encode(filter, "UTF-8")
+            val request = Request.Builder().url("$PLAYERS_URL?filter=$encodedFilter").get().build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return null
+                val body = response.body?.string() ?: return null
+                val items = JSONObject(body).optJSONArray("items") ?: return null
+                if (items.length() == 0) return null
+                val id = items.getJSONObject(0).optString("id")
+                if (id.isBlank()) return null
+                playerIdCache[nickname] = id
+                id
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** Отправляет heartbeat: last_seen_ms = сейчас, status = playing/idle. */
+    suspend fun updatePresence(nickname: String, playing: Boolean): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val id = resolvePlayerId(nickname) ?: return@withContext false
+            val jsonBody = JSONObject().apply {
+                put("last_seen_ms", System.currentTimeMillis())
+                put("status", if (playing) "playing" else "idle")
+            }.toString()
+            val request = Request.Builder().url("$PLAYERS_URL/$id").patch(jsonBody.toRequestBody(JSON)).build()
+            client.newCall(request).execute().use { response -> response.isSuccessful }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    /** Возвращает статусы друзей по никнеймам одним запросом. Ненайденные — OFFLINE. */
+    suspend fun getFriendPresences(nicknames: List<String>): Map<String, FriendStatus> = withContext(Dispatchers.IO) {
+        if (nicknames.isEmpty()) return@withContext emptyMap()
+        try {
+            val filterParts = nicknames.mapNotNull { raw ->
+                val clean = raw.trim().replace("'", "")
+                if (clean.isBlank()) null else "nickname='$clean'"
+            }
+            if (filterParts.isEmpty()) return@withContext emptyMap()
+
+            val filter = "(" + filterParts.joinToString(" || ") + ")"
+            val encodedFilter = URLEncoder.encode(filter, "UTF-8")
+            val url = "$PLAYERS_URL?filter=$encodedFilter&perPage=200"
+            val request = Request.Builder().url(url).get().build()
+
+            val result = mutableMapOf<String, FriendStatus>()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = response.body?.string()
+                    if (body != null) {
+                        val items = JSONObject(body).optJSONArray("items")
+                        val now = System.currentTimeMillis()
+                        if (items != null) {
+                            for (i in 0 until items.length()) {
+                                val obj = items.getJSONObject(i)
+                                val nick = obj.optString("nickname")
+                                val lastSeen = obj.optLong("last_seen_ms", 0L)
+                                val isFresh = lastSeen > 0 && (now - lastSeen) <= PRESENCE_TTL_MS
+                                val status = when {
+                                    !isFresh -> FriendStatus.OFFLINE
+                                    obj.optString("status") == "playing" -> FriendStatus.PLAYING
+                                    else -> FriendStatus.ONLINE
+                                }
+                                if (nick.isNotBlank()) result[nick] = status
+                            }
+                        }
+                    }
+                }
+            }
+            for (n in nicknames) { if (n !in result) result[n] = FriendStatus.OFFLINE }
+            result
+        } catch (e: Exception) {
+            nicknames.associateWith { FriendStatus.OFFLINE }
+        }
     }
 
     suspend fun sendBroadcastInvites(fromUser: String, toUsers: List<String>, matchId: String): Boolean = withContext(Dispatchers.IO) {
