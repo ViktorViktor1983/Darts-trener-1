@@ -418,7 +418,10 @@ fun DartsTrainerApp() {
         isOnlineGame = (params.onlineMatchId != null) 
         
         scope.launch {
-            val myName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
+            val localName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
+            // В онлайн-матче используется только онлайн-ник (как в приглашениях), не имя из анкеты
+            val onlineNick = context.getSharedPreferences("online_prefs", Context.MODE_PRIVATE).getString("nickname", "") ?: ""
+            val myName = if (params.onlineMatchId != null && onlineNick.isNotBlank()) onlineNick else localName
             val isRealOnline = params.onlineMatchId != null
             val opponentNameSafe = params.opponentName ?: "Соперник"
             

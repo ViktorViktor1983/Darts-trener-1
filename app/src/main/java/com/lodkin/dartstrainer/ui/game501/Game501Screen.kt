@@ -109,7 +109,12 @@ fun Game501Screen(
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
     val scope = rememberCoroutineScope()
-    val myName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
+    val localPlayerName = SettingsStorage.getPlayerName(context).ifBlank { "Игрок" }
+    // В онлайн-игре всё (чат, отмена хода, рекорды) должно оперировать онлайн-ником,
+    // а не именем из локальной анкеты — иначе соперник видит чужое имя.
+    val onlineNickname = context.getSharedPreferences("online_prefs", android.content.Context.MODE_PRIVATE)
+        .getString("nickname", "") ?: ""
+    val myName = if (isOnlineGame && onlineNickname.isNotBlank()) onlineNickname else localPlayerName
     
     var game by remember { mutableStateOf(initialGame) }
     var inputText by remember { mutableStateOf("") }
