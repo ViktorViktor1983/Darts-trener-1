@@ -98,6 +98,31 @@ object OnlineNetworkManager {
         }
     }
 
+    // ── ХЕШИРОВАНИЕ ПАРОЛЕЙ ──
+    // Формат хранения: "sha256|<salt>|<hex>" — открытый пароль в базе больше не хранится.
+    // Легаси-пароли (открытый текст) сравниваются как есть и мигрируют на хеш при первом входе.
+
+    private fun sha256Hex(value: String): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun hashPassword(password: String): String {
+        val salt = UUID.randomUUID().toString().replace("-", "").take(16)
+        return "sha256|$salt|" + sha256Hex(salt + password)
+    }
+
+    private fun isHashedPassword(stored: String): Boolean =
+        stored.startsWith("sha256|") && stored.split("|").size == 3
+
+    private fun verifyPassword(stored: String, entered: String): Boolean {
+        if (!isHashedPassword(stored)) return stored == entered // легаси: открытый пароль
+        val parts = stored.split("|")
+        if (parts.size != 3) return false
+        return sha256Hex(parts[1] + entered).equals(parts[2], ignoreCase = true)
+    }
+
     // Обновленная регистрация (сохраняем настройки приглашений)
     suspend fun registerPlayer(nickname: String, level: Int, password: String, allowGlobal: Boolean, allowPrivate: Boolean): String? = withContext(Dispatchers.IO) {
         try {
@@ -133,28 +158,32 @@ object OnlineNetworkManager {
                 }
             }
 
-            val jsonBody = JSONObject().apply {
+            // Пароль хранится только в виде хеша: sha256|salt|hex
+            val payload = JSONObject().apply {
                 put("nickname", nickname)
                 put("level", level)
                 put("allow_global", allowGlobal)
                 put("allow_private", allowPrivate)
-                if (password.isNotBlank()) {
-                    put("password", password)
-                }
-            }.toString()
+            }
 
             if (existingId != null) {
                 val dbPassword = existingPlayer?.optString("password") ?: ""
                 
                 if (dbPassword.isNotBlank()) {
-                    if (dbPassword != password) {
+                    if (!verifyPassword(dbPassword, password)) {
                         return@withContext "Неверный пароль"
+                    }
+                    // Легаси-пароль (открытый текст) — незаметно мигрируем на хеш
+                    if (!isHashedPassword(dbPassword) && password.isNotBlank()) {
+                        payload.put("password", hashPassword(password))
                     }
                 } else if (password.isBlank()) {
                     return@withContext "Этот никнейм уже занят. Введите пароль, чтобы войти."
+                } else {
+                    payload.put("password", hashPassword(password))
                 }
 
-                val updateRequest = Request.Builder().url("$PLAYERS_URL/$existingId").patch(jsonBody.toRequestBody(JSON)).build()
+                val updateRequest = Request.Builder().url("$PLAYERS_URL/$existingId").patch(payload.toString().toRequestBody(JSON)).build()
                 client.newCall(updateRequest).execute().use { response ->
                     if (response.isSuccessful) return@withContext null
                     else {
@@ -163,7 +192,8 @@ object OnlineNetworkManager {
                     }
                 }
             } else {
-                val createRequest = Request.Builder().url(PLAYERS_URL).post(jsonBody.toRequestBody(JSON)).build()
+                if (password.isNotBlank()) payload.put("password", hashPassword(password))
+                val createRequest = Request.Builder().url(PLAYERS_URL).post(payload.toString().toRequestBody(JSON)).build()
                 client.newCall(createRequest).execute().use { response ->
                     if (response.isSuccessful) return@withContext null
                     else {
