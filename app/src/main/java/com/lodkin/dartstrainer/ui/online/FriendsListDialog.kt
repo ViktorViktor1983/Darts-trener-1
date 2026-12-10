@@ -131,7 +131,7 @@ fun FriendsListDialog(
                     )
                 } else {
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 5 * 64.dp),
+                        modifier = Modifier.heightIn(max = 64.dp * 5),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         items(sortedFriends, key = { it.nickname }) { friend ->
