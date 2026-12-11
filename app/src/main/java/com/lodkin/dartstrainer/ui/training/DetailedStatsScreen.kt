@@ -78,6 +78,8 @@ fun DetailedStatsScreen(
 
     var showProgressDialog by remember { mutableStateOf(false) }
     var showDartsDialog by remember { mutableStateOf(false) }
+    var showCheckouts by remember { mutableStateOf(false) }
+    var checkoutsMap by remember { mutableStateOf<Map<Int, Int>>(emptyMap()) }
 
     var unfinished501 by remember { mutableStateOf<List<Game501Entity>>(emptyList()) }
     var unfinishedCricket by remember { mutableStateOf<List<CricketGameEntity>>(emptyList()) }
@@ -107,6 +109,7 @@ fun DetailedStatsScreen(
         totalDarts = td
         dartsThisWeek = dw
         dartsByMonth = dm
+        checkoutsMap = withContext(Dispatchers.IO) { repository.getAllCheckouts() }
 
         val ids501 = TrainingUnfinishedStorage.getUnfinished501(context)
         val allUnfinished501 = withContext(Dispatchers.IO) { game501Repository.getUnfinishedGames() }
@@ -147,6 +150,16 @@ fun DetailedStatsScreen(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Accent.copy(alpha = 0.18f))
+                    .clickable { showCheckouts = true },
+                contentAlignment = Alignment.Center
+            ) {
+                Text("🏆", fontSize = 20.sp)
+            }
         }
 
         Spacer(Modifier.height(20.dp))
@@ -462,6 +475,13 @@ fun DetailedStatsScreen(
                 }
             },
             onDismiss = { showUnfinishedDialogCricket = false }
+        )
+    }
+
+    if (showCheckouts) {
+        TrainingCheckoutsDialog(
+            closedCheckouts = checkoutsMap,
+            onDismiss = { showCheckouts = false }
         )
     }
 }

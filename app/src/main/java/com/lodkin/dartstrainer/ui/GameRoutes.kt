@@ -339,6 +339,16 @@ fun GameRoutes(
                             }
                             onTrainingGameFinished(playerWon, true)
                         } else {
+                            // Онлайн-чекауты автоматически попадают в «Кубок закрытых чекаутов»
+                            if (isOnlineGame) {
+                                val me = f.players.getOrNull(onlinePlayerIndex)
+                                val closeValues = me?.listOfCloseValues ?: emptyList()
+                                if (closeValues.isNotEmpty()) {
+                                    scope.launch {
+                                        closeValues.forEach { value -> trainingRepository.recordCheckout(value) }
+                                    }
+                                }
+                            }
                             scope.launch { game501Repository.saveGame(f, existingId = id) }
                             onGame501Change(f)
                             onGame501ExistingIdChange(0L)

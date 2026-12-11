@@ -97,7 +97,7 @@ internal fun TrainingCheckoutsDialog(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Только из тренировочных партий 501",
+                    "Из тренировочных и онлайн-партий 501 — онлайн засчитывается автоматически",
                     color = Color.White.copy(alpha = 0.5f),
                     fontSize = 11.sp
                 )
