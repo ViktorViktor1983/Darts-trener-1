@@ -761,7 +761,8 @@ fun Game501Screen(
 
     fun submitSum() {
         if (!canInteract) return
-        val value = inputText.toIntOrNull() ?: return
+        // Пустой ввод = 0 очков (все дротики мимо), чтобы не набирать «0» вручную
+        val value = if (inputText.isBlank()) 0 else (inputText.toIntOrNull() ?: return)
         inputText = ""
         applySum(value)
     }
