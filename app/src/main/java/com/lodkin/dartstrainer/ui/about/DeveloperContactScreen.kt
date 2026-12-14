@@ -96,21 +96,13 @@ fun DeveloperContactScreen(onBack: () -> Unit) {
         Spacer(Modifier.height(24.dp))
         SectionTitle("Поддержать проект")
         Spacer(Modifier.height(8.dp))
-        BodyText(
-            "Darts Trainer — бесплатное приложение без рекламы: все тренировки, статистика " +
-                    "и онлайн-игры доступны каждому."
-        )
+        BodyText(SupportInfo.TEXT_1)
         Spacer(Modifier.height(6.dp))
-        BodyText(
-            "Но онлайн-часть живёт на сервере — он хранит игроков, друзей, приглашения и матчи, " +
-                    "и я ежемесячно оплачиваю его сам. Для меня важно, чтобы проект жил и развивался."
-        )
+        BodyText(SupportInfo.TEXT_2)
         Spacer(Modifier.height(6.dp))
-        BodyText(
-            "Если есть желание и возможность — можешь поддержать его переводом на Т-Банк " +
-                    "по номеру ниже. Это добровольно: без поддержки работает всё то же самое. " +
-                    "Даже 30–50 ₽ помогают серверу оставаться на плаву. Спасибо!"
-        )
+        BodyText(SupportInfo.TEXT_3)
+        Spacer(Modifier.height(6.dp))
+        BodyText(SupportInfo.TEXT_4)
         Spacer(Modifier.height(12.dp))
 
         val clipboard = remember(context) {
