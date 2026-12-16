@@ -71,5 +71,5 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Darts Trainer v1.0.${{ github.run_number }}
-          files: app/build/outputs/apk/release/app-release.apk
+          files: app/build/outputs/apk/release/*.apk
           generate_release_notes: true
