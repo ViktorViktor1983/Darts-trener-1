@@ -42,11 +42,6 @@ jobs:
               -storepass android -keypass android \
               -dname "CN=Android Debug,O=Android,C=US" \
               -storetype JKS
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add keystore/debug.keystore
-            git commit -m "Add debug keystore [skip ci]"
-            git push
           fi
 
       - name: Create release keystore if missing
@@ -66,14 +61,15 @@ jobs:
             git add keystore/release.keystore
             git commit -m "Add release keystore [skip ci]"
             git push
-            echo "Release keystore created and saved."
           fi
 
-      - name: Build debug APK
-        run: gradle assembleDebug
+      - name: Build release APK
+        run: gradle assembleRelease
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: Darts Trainer v1.0.${{ github.run_number }}
+          files: app/build/outputs/apk/release/app-release.apk
+          generate_release_notes: true
